@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Fonctions simplifiées pour récupérer les données utilisateur
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    function getUserRole() {
+      return getUserData().role;
+    }
+    
+    function getUserCluster() {
+      return getUserData().cluster;
+    }
+    
+    function getUserEmail() {
+      return getUserData().email;
+    }
+
+    // Groupes
+    match /groupes/{groupeId} {
+      allow read: if request.auth != null && (
+        getUserRole() == "admin" || // admin voit tout
+        (getUserRole() == "editeur" && resource.data.cluster == getUserCluster()) || // editeur voit son cluster
+        (getUserRole() == "utilisateur" && resource.data.email == getUserEmail()) // utilisateur voit ses groupes
+      );
+
+      allow create: if request.auth != null && (
+        getUserRole() == "admin" || 
+        getUserRole() == "editeur" || 
+        getUserRole() == "utilisateur"
+      );
+
+      allow update, delete: if request.auth != null && (
+        getUserRole() == "admin" || // admin peut tout modifier/supprimer
+        (getUserRole() == "editeur" && resource.data.cluster == getUserCluster()) || // editeur sur son cluster
+        (getUserRole() == "utilisateur" && resource.data.email == getUserEmail()) // utilisateur sur ses groupes
+      );
+    }
+
+    // Réunions
+    match /reunions/{reunionId} {
+      allow read: if request.auth != null && (
+        getUserRole() == "admin" ||
+        (getUserRole() == "editeur" && resource.data.cluster == getUserCluster()) ||
+        (getUserRole() == "utilisateur" && resource.data.email == getUserEmail())
+      );
+
+      allow create: if request.auth != null && (
+        getUserRole() == "admin" || 
+        getUserRole() == "editeur" || 
+        getUserRole() == "utilisateur"
+      );
+
+      allow update, delete: if request.auth != null && (
+        getUserRole() == "admin" ||
+        (getUserRole() == "editeur" && resource.data.cluster == getUserCluster()) ||
+        (getUserRole() == "utilisateur" && resource.data.email == getUserEmail())
+      );
+    }
+
+    // Utilisateurs : chaque utilisateur ne peut lire/écrire que son propre document
+    match /users/{userId} {
+      allow read, update, delete: if request.auth != null && (
+        request.auth.uid == userId || 
+        getUserRole() == "admin"
+      );
+      allow create: if request.auth != null;
+    }
+
+  }
+} 
