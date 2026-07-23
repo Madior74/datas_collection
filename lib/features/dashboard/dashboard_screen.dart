@@ -1,27 +1,29 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:datas_collection/features/reunions/reunions_screen.dart';
-import 'package:datas_collection/features/groupes/list_groupe.dart';
+import 'package:datas_collection/core/Widgets/bottom_navigation.dart';
+import 'package:datas_collection/features/authentication/model/role.dart';
+import 'package:datas_collection/features/cycle/presentation/provider/cycle_provider.dart';
+import 'package:datas_collection/features/credit/presentation/provider/credit_provider.dart';
+import 'package:datas_collection/features/epargne/presentation/provider/epargne_provider.dart';
+import 'package:datas_collection/features/fond_soecial/presentation/provider/fond_social_provider.dart';
+import 'package:datas_collection/features/groupes/presentation/pages/liste_groupes_page.dart';
+import 'package:datas_collection/features/reunions/presentation/pages/reunion_list_page.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:datas_collection/features/user/utilisateur_screen.dart';
 import 'package:datas_collection/features/cluster/cluster_list_screen.dart';
-import 'package:datas_collection/theme/colors.dart';
-import 'package:datas_collection/Services/FirestoreHelper.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/core/services/FirestoreHelper.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 class DashboardScreen extends StatefulWidget {
-  final String userRole;
-  final String userCluster;
-  const DashboardScreen({
-    super.key,
-    required this.userRole,
-    required this.userCluster,
-  });
+  const DashboardScreen({super.key});
 
   @override
-  State<DashboardScreen> createState() => _AdminScreenState();
+  State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _AdminScreenState extends State<DashboardScreen>
+class _DashboardScreenState extends State<DashboardScreen>
     with TickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
@@ -30,7 +32,7 @@ class _AdminScreenState extends State<DashboardScreen>
   int totalGroupes = 0;
   int totalUtilisateurs = 0;
   int totalReunions = 0;
-  double totalEpargnes = 0.0;
+  int nbreCycles = 0;
 
   // Métriques de performance
   double tauxPresence = 0.0;
@@ -38,11 +40,16 @@ class _AdminScreenState extends State<DashboardScreen>
   double tauxUtilisationFonds = 0.0;
   double evolutionMensuelle = 0.0;
 
-  // Données utilisateur
-  Map<String, dynamic>? userData;
-  bool isLoadingUserData = true;
+  // Totaux issus des providers (chargés selon le rôle)
+  double totalCredits = 0.0;
+  double totalEpargnes = 0.0;
+
+  bool _statsLoaded = false;
+  bool _isRefreshing = false;
 
   final FirestoreHelper handler = FirestoreHelper.instance;
+
+  UserProvider? _userProviderForLoad;
 
   @override
   void initState() {
@@ -57,7 +64,6 @@ class _AdminScreenState extends State<DashboardScreen>
       CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
     );
 
-    fetchUserData();
     _animationController.forward();
   }
 
@@ -67,61 +73,16 @@ class _AdminScreenState extends State<DashboardScreen>
     super.dispose();
   }
 
-  void fetchUserData() async {
+  Future<void> fetchGlobalStats(UserProvider userProvider) async {
     try {
-      if (mounted) {
-        setState(() {
-          isLoadingUserData = true;
-        });
+      if (userProvider.userEmail.isEmpty) {
+        throw Exception("Utilisateur introvable");
       }
-
-      User? currentUser = FirebaseAuth.instance.currentUser;
-      if (currentUser != null) {
-        var userDoc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(currentUser.uid)
-            .get();
-
-        if (mounted) {
-          setState(() {
-            if (userDoc.exists && userDoc.data() != null) {
-              userData = userDoc.data();
-            } else {
-              print('Document utilisateur non trouvé ou vide');
-              userData = null;
-            }
-            isLoadingUserData = false;
-          });
-          fetchGlobalStats();
-        }
-      } else {
-        print('Utilisateur non connecté');
-        if (mounted) {
-          setState(() {
-            userData = null;
-            isLoadingUserData = false;
-          });
-        }
-      }
-    } catch (e) {
-      print('Erreur lors du chargement des données utilisateur: $e');
-      if (mounted) {
-        setState(() {
-          userData = null;
-          isLoadingUserData = false;
-        });
-      }
-    }
-  }
-
-  void fetchGlobalStats() async {
-    try {
       QuerySnapshot groupesSnapshot;
       QuerySnapshot usersSnapshot;
       QuerySnapshot reunionsSnapshot;
 
-      // Filtrage selon le rôle
-      if (widget.userRole == 'admin') {
+      if (userProvider.isAdmin) {
         // Admin: toutes les données
         groupesSnapshot = await FirebaseFirestore.instance
             .collection('groupes')
@@ -130,22 +91,21 @@ class _AdminScreenState extends State<DashboardScreen>
             .collection('users')
             .get();
         reunionsSnapshot = await FirebaseFirestore.instance
-            .collection('reunions')
+            .collectionGroup('reunions')
             .get();
-      } else if (widget.userRole == 'editeur') {
-        // Éditeur: données de son cluster
-        if (widget.userCluster.isNotEmpty) {
+      } else if (userProvider.isEditeur) {
+        if (userProvider.userCluster.isNotEmpty) {
           groupesSnapshot = await FirebaseFirestore.instance
               .collection('groupes')
-              .where('cluster', isEqualTo: widget.userCluster)
+              .where('cluster', isEqualTo: userProvider.userCluster)
               .get();
           usersSnapshot = await FirebaseFirestore.instance
               .collection('users')
-              .where('cluster', isEqualTo: widget.userCluster)
+              .where('cluster', isEqualTo: userProvider.userCluster)
               .get();
           reunionsSnapshot = await FirebaseFirestore.instance
-              .collection('reunions')
-              .where('cluster', isEqualTo: widget.userCluster)
+              .collectionGroup('reunions')
+              .where('userCluster', isEqualTo: userProvider.userCluster)
               .get();
         } else {
           // Si pas de cluster, retourner des valeurs vides
@@ -158,7 +118,7 @@ class _AdminScreenState extends State<DashboardScreen>
               .limit(0)
               .get();
           reunionsSnapshot = await FirebaseFirestore.instance
-              .collection('reunions')
+              .collectionGroup('reunions')
               .limit(0)
               .get();
         }
@@ -166,42 +126,16 @@ class _AdminScreenState extends State<DashboardScreen>
         // Utilisateur: pas d'accès aux statistiques globales
         groupesSnapshot = await FirebaseFirestore.instance
             .collection('groupes')
-            .limit(0)
+            .where('email', isEqualTo: userProvider.userEmail)
             .get();
         usersSnapshot = await FirebaseFirestore.instance
             .collection('users')
-            .limit(0)
+            .where('email', isEqualTo: userProvider.userEmail)
             .get();
         reunionsSnapshot = await FirebaseFirestore.instance
-            .collection('reunions')
-            .limit(0)
+            .collectionGroup('reunions')
+            .where('userEmail', isEqualTo: userProvider.userEmail)
             .get();
-      }
-
-      // Calcul du total des épargnes
-      double totalEpargnesCalc = 0.0;
-      for (var doc in groupesSnapshot.docs) {
-        double valeurEpargnes = (doc['valeurEpargnes'] ?? 0).toDouble();
-        totalEpargnesCalc += valeurEpargnes;
-      }
-
-      // Calcul des métriques moyennes
-      double totalPresence = 0.0;
-      double totalAbandon = 0.0;
-      double totalUtilisation = 0.0;
-      int countReunions = 0;
-
-      for (var doc in reunionsSnapshot.docs) {
-        double presence = (doc['tauxDePresence'] ?? 0).toDouble();
-        double abandon = (doc['tauxDabandon'] ?? 0).toDouble();
-        double utilisation = (doc['tauxDutilisationDesFonds'] ?? 0).toDouble();
-
-        if (presence.isFinite && abandon.isFinite && utilisation.isFinite) {
-          totalPresence += presence;
-          totalAbandon += abandon;
-          totalUtilisation += utilisation;
-          countReunions++;
-        }
       }
 
       if (mounted) {
@@ -209,17 +143,6 @@ class _AdminScreenState extends State<DashboardScreen>
           totalGroupes = groupesSnapshot.docs.length;
           totalUtilisateurs = usersSnapshot.docs.length;
           totalReunions = reunionsSnapshot.docs.length;
-          totalEpargnes = totalEpargnesCalc;
-
-          if (countReunions > 0) {
-            tauxPresence = totalPresence / countReunions;
-            tauxAbandon = totalAbandon / countReunions;
-            tauxUtilisationFonds = totalUtilisation / countReunions;
-          }
-
-          // Simulation de l'évolution mensuelle (vous pouvez adapter selon vos besoins)
-          evolutionMensuelle =
-              tauxPresence * 0.12; // 12% de la présence moyenne
         });
       }
     } catch (e) {
@@ -229,21 +152,104 @@ class _AdminScreenState extends State<DashboardScreen>
 
   @override
   Widget build(BuildContext context) {
+    final userProvider = Provider.of<UserProvider>(context);
+    final cycleProvider = Provider.of<CycleProvider>(context);
+    final creditProvider = Provider.of<CreditProvider>(context);
+    final epargneProvider = Provider.of<EpargneProvider>(context);
+
+    if (userProvider.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    if (cycleProvider.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    if (!_statsLoaded && !userProvider.isLoading && !cycleProvider.isLoading) {
+      _statsLoaded = true;
+      _userProviderForLoad = userProvider;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          fetchGlobalStats(_userProviderForLoad!);
+          _loadDashboardStats(_userProviderForLoad!);
+        }
+      });
+    }
+
     return Scaffold(
+      bottomNavigationBar: BottomNav(indexSelection: 0),
       backgroundColor: backgroundColor,
-      appBar: _buildAppBar(),
-      body: _buildBody(),
+      appBar: _buildAppBar(userProvider),
+      body: _buildBody(
+        userProvider,
+        cycleProvider,
+        creditProvider,
+        epargneProvider,
+      ),
     );
   }
 
-  PreferredSizeWidget _buildAppBar() {
+  Future<void> _loadDashboardStats(UserProvider userProvider) async {
+    String? cluster;
+    String? email;
+    if (userProvider.isEditeur && userProvider.userCluster.isNotEmpty) {
+      cluster = userProvider.userCluster;
+    } else if (userProvider.isUtilisateur) {
+      email = userProvider.userEmail;
+    }
+    await Future.wait([
+      context.read<FondSocialProvider>().loadAllFonds(
+        cluster: cluster,
+        email: email,
+      ),
+      context.read<CreditProvider>().loadAllCredits(),
+      context.read<EpargneProvider>().loadAllEpargnes(),
+    ]);
+  }
+
+  Future<void> _refreshDashboard(UserProvider userProvider) async {
+    if (_isRefreshing) return;
+
+    setState(() => _isRefreshing = true);
+    try {
+      await Future.wait([
+        fetchGlobalStats(userProvider),
+        _loadDashboardStats(userProvider),
+      ]);
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+      }
+    }
+  }
+
+  PreferredSizeWidget _buildAppBar(UserProvider userProvider) {
     return AppBar(
+      automaticallyImplyLeading: false,
       elevation: 0,
       centerTitle: true,
       backgroundColor: primaryColor,
       iconTheme: const IconThemeData(color: Colors.white),
+      actions: [
+        IconButton(
+          onPressed: _isRefreshing
+              ? null
+              : () => _refreshDashboard(userProvider),
+          tooltip: 'Actualiser',
+          icon: _isRefreshing
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.refresh),
+        ),
+      ],
       title: Text(
-        _getHeaderTitle(),
+        _getHeaderTitle(userProvider),
         style: const TextStyle(
           color: Colors.white,
           fontSize: 20,
@@ -253,7 +259,12 @@ class _AdminScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(
+    UserProvider userProvider,
+    CycleProvider cycleProvider,
+    CreditProvider creditProvider,
+    EpargneProvider epargneProvider,
+  ) {
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SingleChildScrollView(
@@ -261,15 +272,18 @@ class _AdminScreenState extends State<DashboardScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildUserProfile(),
+            _buildUserProfile(userProvider),
             const SizedBox(height: 24),
-            _buildGlobalStats(),
+            _buildUserGlobalStats(
+              cycleProvider,
+              creditProvider,
+              epargneProvider,
+              userProvider,
+            ),
             const SizedBox(height: 24),
             _buildPerformanceMetrics(),
             const SizedBox(height: 24),
-            // _buildSavingsEvolution(),
-            // const SizedBox(height: 24),
-            _buildAdminActions(),
+            _buildAdminActions(userProvider),
             const SizedBox(height: 24),
           ],
         ),
@@ -277,59 +291,9 @@ class _AdminScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget _buildUserProfile() {
-    if (isLoadingUserData) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: primaryGradient,
-          borderRadius: BorderRadius.circular(borderRadius),
-          boxShadow: [
-            BoxShadow(
-              color: primaryColor.withOpacity(0.3),
-              offset: shadowOffset,
-              blurRadius: shadowBlurRadius,
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 30,
-              backgroundColor: Colors.white.withOpacity(0.2),
-              child: const Icon(Icons.person, color: Colors.white, size: 30),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(
-                    height: 20,
-                    width: 150,
-                    child: LinearProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      backgroundColor: Colors.white30,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const SizedBox(
-                    height: 16,
-                    width: 100,
-                    child: LinearProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
-                      backgroundColor: Colors.white30,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final userRole = userData != null ? '${userData!['role']}' : "inconnu";
+  Widget _buildUserProfile(UserProvider userProvider) {
+    final userData = userProvider.userData;
+    final userRole = userProvider.userRole;
     String role;
     switch (userRole) {
       case 'admin':
@@ -397,7 +361,26 @@ class _AdminScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget _buildGlobalStats() {
+  Widget _buildUserGlobalStats(
+    CycleProvider cycleProvider,
+    CreditProvider creditProvider,
+    EpargneProvider epargneProvider,
+    UserProvider userProvider,
+  ) {
+    final cycles = cycleProvider.cycles;
+    nbreCycles = cycles.length;
+    final userRole = userProvider.userRole;
+    // Taux d'utilisation des fonds : (crédits accordés / fonds disponibles) * 100
+    final montantCreditsAccordes = creditProvider.totalCreditsAccordes;
+    tauxUtilisationFonds = 0;
+    if (totalEpargnes > 0) {
+      tauxUtilisationFonds = (montantCreditsAccordes / totalEpargnes) * 100;
+    }
+    totalCredits = montantCreditsAccordes;
+    totalEpargnes = epargneProvider.epargneByUser;
+
+    final NumberFormat currencyFormat = NumberFormat('#,##0', 'fr_FR');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -425,21 +408,24 @@ class _AdminScreenState extends State<DashboardScreen>
               () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => GroupesScreen()),
+                  MaterialPageRoute(builder: (context) => ListeGroupesPage()),
                 );
               },
             ),
-            _buildStatCard(
-              'Utilisateurs',
-              totalUtilisateurs.toString(),
-              Icons.people,
-              () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => UtilisateurScreen()),
-                );
-              },
-            ),
+            if (userProvider.userRole != 'utilisateur')
+              _buildStatCard(
+                'Utilisateurs',
+                totalUtilisateurs.toString(),
+                Icons.people,
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => UtilisateurScreen(),
+                    ),
+                  );
+                },
+              ),
             _buildStatCard(
               'Réunions',
               totalReunions.toString(),
@@ -447,14 +433,26 @@ class _AdminScreenState extends State<DashboardScreen>
               () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => CotisationsScreen()),
+                  MaterialPageRoute(builder: (context) => ReunionListPage()),
                 );
               },
             ),
             _buildStatCard(
-              'Epargnes',
-              '${totalEpargnes.toStringAsFixed(0)}F',
+              'Taux utilisation fonds',
+              '${tauxUtilisationFonds.toStringAsFixed(1)} %',
               Icons.account_balance_wallet,
+              () {},
+            ),
+            _buildStatCard(
+              'Somme des crédits',
+              '${currencyFormat.format(totalCredits)} F',
+              Icons.credit_card,
+              () {},
+            ),
+            _buildStatCard(
+              'Somme des épargnes',
+              '${currencyFormat.format(totalEpargnes)} F',
+              Icons.savings,
               () {},
             ),
           ],
@@ -514,25 +512,17 @@ class _AdminScreenState extends State<DashboardScreen>
     );
   }
 
-  String _getHeaderTitle() {
-    switch (widget.userRole) {
-      case 'admin':
-        return 'Vue Globale des Réunions';
-      case 'editeur':
-        return 'Réunions du Cluster';
-      case 'utilisateur':
-      default:
-        return 'Mes Réunions';
-    }
+  String _getHeaderTitle(UserProvider userProvider) {
+    if (userProvider.isAdmin) return 'Tableau de Bord Admin';
+    if (userProvider.isEditeur) return 'Tableau de Bord Éditeur';
+    return 'Tableau de Bord';
   }
 
-
-
-  Widget _buildAdminActions() {
+  Widget _buildAdminActions(UserProvider userProvider) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.userRole == 'admin')
+        if (userProvider.isAdmin)
           Column(
             children: [
               Text(
@@ -548,7 +538,7 @@ class _AdminScreenState extends State<DashboardScreen>
         const SizedBox(height: 16),
         Column(
           children: [
-            if (widget.userRole == 'admin')
+            if (userProvider.isAdmin)
               _buildActionButton(
                 'Gestion des Utilisateurs',
                 primaryColor,
@@ -565,7 +555,7 @@ class _AdminScreenState extends State<DashboardScreen>
                 },
               ),
             const SizedBox(height: 12),
-            if (widget.userRole == 'admin')
+            if (userProvider.isAdmin)
               _buildActionButton(
                 'Gestion des Clusters',
                 primaryColor,

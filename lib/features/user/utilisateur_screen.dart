@@ -1,10 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:datas_collection/features/user/user_detail.dart';
-import 'package:datas_collection/theme/colors.dart';
-import 'package:datas_collection/theme/style.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/core/shared/theme/style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:provider/provider.dart';
 
 class UtilisateurScreen extends StatefulWidget {
   const UtilisateurScreen({super.key});
@@ -14,69 +15,8 @@ class UtilisateurScreen extends StatefulWidget {
 }
 
 class _UtilisateurScreenState extends State<UtilisateurScreen> {
-  Stream<QuerySnapshot>? usersStream;
-  Map<String, dynamic>? userData;
-  String userRole = 'utilisateur';
-  String userCluster = '';
-  String userEmail = '';
   final searchController = TextEditingController();
   String searchQuery = '';
-  // List<DocumentSnapshot> allUsers = [];
-  List<DocumentSnapshot> filteredUsers = [];
-
-  @override
-  void initState() {
-    // TODO: implement initState
-    super.initState();
-    fetchUserData();
-  }
-
-  void fetchUserData() async {
-    User? currentUser = FirebaseAuth.instance.currentUser;
-
-    if (currentUser != null) {
-      var userData = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(currentUser.uid)
-          .get();
-
-      setState(() {
-        userRole = userData['role'] ?? 'utilisateur';
-        userCluster = userData['cluster'] ?? "";
-        userEmail = userData['email'] ?? currentUser.email ?? "";
-        print("Rôle: $userRole, Cluster: $userCluster, Email: $userEmail");
-      });
-
-      fetchDta();
-    } else {
-      print("Utilisateur non connecté.");
-    }
-  }
-
-  void fetchDta() {
-    Query baseQuery = FirebaseFirestore.instance.collection('users');
-
-    if (userRole == 'admin') {
-      // Admin: pas de filtre, tous les groupes
-      usersStream = baseQuery.snapshots();
-      print("Filtre ADMIN: affichage de tous les groupes");
-    } else if (userRole == 'editeur') {
-      // Éditeur: groupes du même cluster
-      if (userCluster.isNotEmpty) {
-        usersStream = baseQuery
-            .where('cluster', isEqualTo: userCluster)
-            .snapshots();
-        print("Filtre EDITEUR: groupes du cluster $userCluster");
-      } else {
-        print("Erreur: userCluster vide pour l'éditeur");
-        usersStream = const Stream<QuerySnapshot>.empty();
-      }
-    } else {
-      // Rôle inconnu
-      print("Rôle inconnu: $userRole");
-      usersStream = const Stream<QuerySnapshot>.empty();
-    }
-  }
 
   //filtre
   Future<void> filter() async {
@@ -88,8 +28,15 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final userProvider = Provider.of<UserProvider>(context);
+
+    if (userProvider.isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
-      backgroundColor: Colors.grey.shade200,
       appBar: _buildAppBar(),
 
       body: Container(
@@ -97,21 +44,20 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
 
         child: Column(
           children: [
-            //  Barre de recherche
             Padding(
               padding: const EdgeInsets.only(bottom: 20, right: 15, left: 15),
               child: _recherBar(),
             ),
-            Expanded(child: allUsers()),
+            Expanded(child: allUsers(userProvider)),
           ],
         ),
       ),
     );
   }
 
-  Widget allUsers() {
+  Widget allUsers(UserProvider userProvider) {
     return StreamBuilder<QuerySnapshot>(
-      stream: usersStream,
+      stream: userProvider.getUsersStream(),
       builder: (context, AsyncSnapshot<QuerySnapshot> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());

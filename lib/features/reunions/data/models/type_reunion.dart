@@ -1,0 +1,4 @@
+enum TypeReunion {
+  epargne,
+  credit,
+}

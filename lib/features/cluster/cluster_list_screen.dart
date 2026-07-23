@@ -1,10 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:datas_collection/features/groupes/group_by_cluster.dart';
-import 'package:datas_collection/theme/colors.dart';
-import 'package:datas_collection/Widgets/bottom_navigation.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:datas_collection/features/groupes/presentation/pages/group_by_cluster.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/core/Widgets/bottom_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:provider/provider.dart';
 
 class ClusterListScreen extends StatefulWidget {
   const ClusterListScreen({super.key});
@@ -15,17 +15,13 @@ class ClusterListScreen extends StatefulWidget {
 
 class _ClusterListScreenState extends State<ClusterListScreen>
     with TickerProviderStateMixin {
-  Stream<List<Map<String, dynamic>>>? clustersStream;
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
-  String userRole = 'utilisateur';
-  String userCluster = '';
 
   @override
   void initState() {
     super.initState();
 
-    // Animation setup
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 1000),
       vsync: this,
@@ -34,7 +30,6 @@ class _ClusterListScreenState extends State<ClusterListScreen>
       CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
     );
 
-    fetchUserData();
     _animationController.forward();
   }
 
@@ -44,85 +39,19 @@ class _ClusterListScreenState extends State<ClusterListScreen>
     super.dispose();
   }
 
-  void fetchUserData() async {
-    User? currentUser = FirebaseAuth.instance.currentUser;
-    if (currentUser != null) {
-      var userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(currentUser.uid)
-          .get();
-
-      if (mounted) {
-        setState(() {
-          userRole = userDoc.data()?['role'] ?? 'utilisateur';
-          userCluster = userDoc.data()?['cluster'] ?? '';
-        });
-        fetchClustersData();
-      }
-    }
-  }
-
-  void fetchClustersData() {
-    // Créer une requête de base selon le rôle
-    Query baseQuery = FirebaseFirestore.instance.collection('groupes');
-
-    // Filtrage selon le rôle
-    if (userRole == 'admin') {
-      // Admin: tous les groupes
-      clustersStream = baseQuery.snapshots().map((snapshot) {
-        return _processClusters(snapshot);
-      });
-    } else if (userRole == 'editeur') {
-      // Éditeur: seulement son cluster
-      if (userCluster.isNotEmpty) {
-        clustersStream = baseQuery
-            .where('cluster', isEqualTo: userCluster)
-            .snapshots()
-            .map((snapshot) {
-          return _processClusters(snapshot);
-        });
-      } else {
-        clustersStream = Stream.value([]);
-      }
-    } else {
-      // Utilisateur: pas d'accès aux clusters
-      clustersStream = Stream.value([]);
-    }
-
-    setState(() {});
-  }
-
-  List<Map<String, dynamic>> _processClusters(QuerySnapshot snapshot) {
-    // Créer une map pour compter les groupes par cluster
-    Map<String, int> clusterCounts = {};
-
-    for (var doc in snapshot.docs) {
-      String cluster = doc['cluster'] ?? 'Non défini';
-      clusterCounts[cluster] = (clusterCounts[cluster] ?? 0) + 1;
-    }
-
-    // Convertir la map en liste triée
-    List<Map<String, dynamic>> clusters = clusterCounts.entries
-        .map(
-          (entry) => {'cluster': entry.key, 'nombreGroupes': entry.value},
-        )
-        .toList();
-
-    // Trier par nombre de groupes (décroissant)
-    clusters.sort(
-      (a, b) => b['nombreGroupes'].compareTo(a['nombreGroupes']),
-    );
-
-    return clusters;
-  }
-
   @override
   Widget build(BuildContext context) {
+    final userProvider = Provider.of<UserProvider>(context);
+
+    if (userProvider.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: _buildAppBar(),
       bottomNavigationBar: BottomNav(indexSelection: 1),
-      body: _buildBody(),
+      body: _buildBody(userProvider),
     );
   }
 
@@ -141,13 +70,7 @@ class _ClusterListScreenState extends State<ClusterListScreen>
       ),
       actions: [
         IconButton(
-          onPressed: () {
-            if (mounted) {
-              setState(() {
-                fetchClustersData();
-              });
-            }
-          },
+          onPressed: () => context.read<UserProvider>().loadUserData(),
           icon: const Icon(Icons.refresh, color: Colors.white),
           tooltip: 'Actualiser',
         ),
@@ -156,17 +79,17 @@ class _ClusterListScreenState extends State<ClusterListScreen>
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(UserProvider userProvider) {
     return Column(
       children: [
-        _buildHeader(),
+        _buildHeader(userProvider),
         const SizedBox(height: 16),
-        Expanded(child: _buildClustersList()),
+        Expanded(child: _buildClustersList(userProvider)),
       ],
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(UserProvider userProvider) {
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(20),
@@ -210,7 +133,7 @@ class _ClusterListScreenState extends State<ClusterListScreen>
                 ),
                 const SizedBox(height: 4),
                 StreamBuilder<List<Map<String, dynamic>>>(
-                  stream: clustersStream,
+                  stream: userProvider.getClustersStream(),
                   builder: (context, snapshot) {
                     if (snapshot.hasData && snapshot.data != null) {
                       int totalClusters = snapshot.data!.length;
@@ -241,9 +164,9 @@ class _ClusterListScreenState extends State<ClusterListScreen>
     );
   }
 
-  Widget _buildClustersList() {
+  Widget _buildClustersList(UserProvider userProvider) {
     return StreamBuilder<List<Map<String, dynamic>>>(
-      stream: clustersStream,
+      stream: userProvider.getClustersStream(),
       builder: (context, AsyncSnapshot<List<Map<String, dynamic>>> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Center(
@@ -303,13 +226,13 @@ class _ClusterListScreenState extends State<ClusterListScreen>
               child: InkWell(
                 borderRadius: BorderRadius.circular(borderRadius),
                 onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          GroupByCluster(cluster: clusterName),
-                    ),
-                  );
+                  // Navigator.push(
+                  //   context,
+                  //   MaterialPageRoute(
+                  //     builder: (context) =>
+                  //         GroupByCluster(cluster: clusterName),
+                  //   ),
+                  // );
                 },
                 child: Padding(
                   padding: const EdgeInsets.all(20),

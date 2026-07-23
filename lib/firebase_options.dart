@@ -29,10 +29,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.windows:
         return windows;
       case TargetPlatform.linux:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for linux - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return linux;
       default:
         throw UnsupportedError(
           'DefaultFirebaseOptions are not supported for this platform.',
@@ -78,6 +75,15 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
+    apiKey: 'AIzaSyATehss7GxvLnMxS6adKy9Oa3hTSrWovlo',
+    appId: '1:146270386030:web:3340be11ec5b29de3a337f',
+    messagingSenderId: '146270386030',
+    projectId: 'datas-collection-80561',
+    authDomain: 'datas-collection-80561.firebaseapp.com',
+    storageBucket: 'datas-collection-80561.firebasestorage.app',
+  );
+
+  static const FirebaseOptions linux = FirebaseOptions(
     apiKey: 'AIzaSyATehss7GxvLnMxS6adKy9Oa3hTSrWovlo',
     appId: '1:146270386030:web:3340be11ec5b29de3a337f',
     messagingSenderId: '146270386030',

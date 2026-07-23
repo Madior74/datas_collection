@@ -1,8 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:datas_collection/features/user/groupe_by_user.dart';
+import 'package:datas_collection/features/groupes/presentation/pages/groupe_by_user.dart';
 import 'package:datas_collection/features/user/update_user.dart';
-import 'package:datas_collection/theme/colors.dart';
-import 'package:datas_collection/theme/style.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/core/shared/theme/style.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -86,7 +86,6 @@ class _UserDetailState extends State<UserDetail> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey.shade200,
       appBar: AppBar(
         title: const Text(
           'Détails  Utilisateur',
@@ -175,7 +174,9 @@ class _UserDetailState extends State<UserDetail> {
                               Row(
                                 children: [
                                   Text(
-                                    _getRoleDisplayName(userData['role']),
+                                    _getRoleDisplayName(
+                                      userData['role'] ?? 'utilisateur',
+                                    ),
                                     style: valueStyle,
                                   ),
                                   if (userRole == 'admin')
@@ -214,7 +215,10 @@ class _UserDetailState extends State<UserDetail> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text("Adresse:", style: intituleStyle),
-                              Text(userData['adresse'], style: valueStyle),
+                              Text(
+                                userData['adresse'] ?? 'inconnue',
+                                style: valueStyle,
+                              ),
                             ],
                           ),
                         ],
