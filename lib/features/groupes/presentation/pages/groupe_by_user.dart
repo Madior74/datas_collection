@@ -1,8 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:datas_collection/features/groupes/presentation/pages/detail_groupe.dart';
 import 'package:datas_collection/features/groupes/presentation/pages/detail_groupe_page.dart';
 import 'package:datas_collection/features/user/provider/user_provider.dart';
-import 'package:datas_collection/core/Widgets/groupe_card.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';

@@ -78,7 +78,6 @@ class EpargneProvider extends ChangeNotifier {
     String cycleId,
     String reunionId,
   ) async {
-    print("loadEpargneByReunion called with reunionId: $reunionId");
     _setLoading(true);
     _clearError();
 
@@ -110,12 +109,10 @@ class EpargneProvider extends ChangeNotifier {
     String cycleId,
     List<String> reunionIds,
   ) async {
-    print("loadEpargnesByGroupe called with ${reunionIds.length} reunionIds");
     _setLoading(true);
     _clearError();
 
     try {
-      print("tentative d'acces");
       _epargnes = await repoImpl.getEpargnesByGroupe(
         groupeId,
         cycleId,
@@ -123,7 +120,6 @@ class EpargneProvider extends ChangeNotifier {
       );
       notifyListeners();
     } catch (e) {
-      print("Error in loadEpargnesByGroupe: $e");
       _setError(e.toString());
     } finally {
       _setLoading(false);
@@ -136,9 +132,7 @@ class EpargneProvider extends ChangeNotifier {
     String cycleId,
     List<String> reunionIds,
   ) async {
-    print(
-      "loadEpargneTotalsByGroupe called with ${reunionIds.length} reunionIds",
-    );
+  
     _setLoading(true);
     _clearError();
 
@@ -159,7 +153,6 @@ class EpargneProvider extends ChangeNotifier {
 
       return totals;
     } catch (e) {
-      print("Error in loadEpargneTotalsByGroupe: $e");
       _setError(e.toString());
       return {};
     } finally {
@@ -173,7 +166,6 @@ class EpargneProvider extends ChangeNotifier {
     String cycleId,
     List<String> membreIds,
   ) async {
-    print("loadEpargneTotalsByMembre called with ${membreIds.length} members");
     _setLoading(true);
     _clearError();
     try {
@@ -197,7 +189,6 @@ class EpargneProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      print("Error in loadEpargneTotalsByMembre: $e");
       _setError(e.toString());
     } finally {
       _setLoading(false);
@@ -222,9 +213,7 @@ class EpargneProvider extends ChangeNotifier {
                 .map((doc) => ModelEpargne.fromMap(doc.data()))
                 .toList();
           });
-      print(" Total $_epargnes");
-      print(" MembreId: $membreIds, ");
-      print("Documents: ${epargnes.length}, ");
+     
 
       notifyListeners();
     } catch (e) {
@@ -240,11 +229,11 @@ class EpargneProvider extends ChangeNotifier {
     _clearError();
 
     try {
-      print("calling loadEpargnesByOnlyReunion");
+    
       _epargnesByReunion = await repoImpl.getEpargnesByOnlyReunion(reunionId);
       notifyListeners();
     } catch (e) {
-      print("Erreur loadEpargnesByOnlyReunion :$e");
+    
       _setError(e.toString());
     } finally {
       _setLoading(false);
@@ -275,12 +264,9 @@ class EpargneProvider extends ChangeNotifier {
       for (final epargne in epargnes) {
         _epargneMembreParReuion[epargne.reunionId.toString()] = epargne.montant;
       }
-      print(
-        "Epargne by reunion for membre $membreId: $_epargneMembreParReuion",
-      );
+  
       notifyListeners();
     } catch (e) {
-      print("Error in getMontantEpargneByReunion: $e");
       _setError(e.toString());
     } finally {
       _setLoading(false);
@@ -294,10 +280,7 @@ class EpargneProvider extends ChangeNotifier {
     final isEditeur = userProvider.isEditeur;
     final userCluster = userProvider.userCluster;
     final userEmail = userProvider.userEmail;
-    print("isAdmin:$isAdmin");
-    print("isEditeur:$isEditeur");
-    print("User Cluster :$userCluster");
-    print("User email :$userEmail");
+ 
     try {
       if (!isAdmin) {
         if (isEditeur && userCluster.isNotEmpty) {
@@ -333,7 +316,7 @@ class EpargneProvider extends ChangeNotifier {
       _epargnesByUser = all;
       notifyListeners();
     } catch (e) {
-      print("loadAllepargnes error:${e.toString()}");
+     
       _setError('Erreur lors de la  recupération des epargnes: $e');
     } finally {
       _setLoading(false);

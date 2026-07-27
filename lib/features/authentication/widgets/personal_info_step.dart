@@ -1,4 +1,4 @@
-import 'package:datas_collection/core/Widgets/my_textField.dart';
+import 'package:datas_collection/core/Widgets/my_text_field.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
 import 'package:flutter/material.dart';
 
@@ -71,16 +71,19 @@ class _PersonalInfoStepState extends State<PersonalInfoStep> {
   }
 
   String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty)
+    if (value == null || value.isEmpty) {
       return 'Le Mot de passe est obligatoire';
-    if (value.length < 8)
+    }
+    if (value.length < 8) {
       return 'Le mot de passe doit contenir au moins 8 caractères';
+    }
     return null;
   }
 
   String? _validateConfirmPassword(String? value) {
-    if (value != _passwordCtrl.text)
+    if (value != _passwordCtrl.text) {
       return 'Les mots de passe ne correspondent pas';
+    }
     return null;
   }
 
@@ -91,7 +94,6 @@ class _PersonalInfoStepState extends State<PersonalInfoStep> {
       lastName: _lastNameCtrl.text.trim(),
       email: _emailCtrl.text.trim(),
       password: _passwordCtrl.text,
-      
     );
     widget.onNext();
   }
@@ -161,7 +163,7 @@ class _PersonalInfoStepState extends State<PersonalInfoStep> {
                 obscureText: _obscurePassword,
                 icon: Icons.lock_outline,
                 validator: _validatePassword,
-                labelText: 'Password',
+                labelText: 'Mot de Passe',
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscurePassword ? Icons.visibility_off : Icons.visibility,
@@ -175,7 +177,7 @@ class _PersonalInfoStepState extends State<PersonalInfoStep> {
                 controller: _confirmPasswordCtrl,
                 obscureText: _obscureConfirmPassword,
                 icon: Icons.lock_outline,
-                labelText: 'Confirm Password',
+                labelText: 'Confirmer le mot de passe',
                 validator: _validateConfirmPassword,
                 suffixIcon: IconButton(
                   icon: Icon(

@@ -86,13 +86,11 @@ class CreditProvider extends ChangeNotifier {
     _clearError();
 
     try {
-      print("loadCreditByGroupeCycleReunion");
       _creditsByGroupeCycleReunion = await repoImpl
           .getCreditsByGroupeCycleReunion(groupeId, cycleId, reunionId);
       notifyListeners();
     } catch (e) {
-      print("loadCreditByGroupeCycleReunion Erreur");
-      print("error:$e");
+     
       _setError(e.toString());
     } finally {
       _setLoading(false);
@@ -137,9 +135,7 @@ class CreditProvider extends ChangeNotifier {
 
     try {
       for (final membreId in membreIds) {
-        if (membreId == null) {
-          throw StateError("Found null membreId in membreIds list");
-        }
+    
 
         final credits = await repoImpl.getCreditsByMembre(
           groupeId,
@@ -149,12 +145,10 @@ class CreditProvider extends ChangeNotifier {
 
         final total = credits.fold(0.0, (sum, credit) => sum + credit.montant);
         _totauxParMembre[membreId] = total;
-        print("total $total");
       }
 
       notifyListeners();
     } catch (e) {
-      print("Error in loadCreditTotalsByMembre: $e");
       _setError(e.toString());
     } finally {
       _setLoading(false);
@@ -247,7 +241,6 @@ class CreditProvider extends ChangeNotifier {
     _clearError();
 
     try {
-      print("calling loadCreditsByOnlyReunion");
       _creditsByReunion = await repoImpl.getCreditsByOnlyReunion(reunionId);
       notifyListeners();
     } catch (e) {
@@ -294,10 +287,7 @@ class CreditProvider extends ChangeNotifier {
     final isEditeur = userProvider.isEditeur;
     final userCluster = userProvider.userCluster;
     final userEmail = userProvider.userEmail;
-    print("isAdmin:$isAdmin");
-    print("isEditeur:$isEditeur");
-    print("User Cluster :$userCluster");
-    print("User email :$userEmail");
+ 
     try {
       if (!isAdmin) {
         if (isEditeur && userCluster.isNotEmpty) {

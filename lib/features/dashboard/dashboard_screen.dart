@@ -11,7 +11,7 @@ import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:datas_collection/features/user/utilisateur_screen.dart';
 import 'package:datas_collection/features/cluster/cluster_list_screen.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
-import 'package:datas_collection/core/services/FirestoreHelper.dart';
+import 'package:datas_collection/core/services/firestore_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';

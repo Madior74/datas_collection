@@ -7,42 +7,6 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:146270386030:android:f0c461ed40dde1333a337f",
-        "android_client_info": {
-          "package_name": "app.madior.sens4t"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyAW3VC8xPt_Vb6WFIUY7qGc0FDbbv0xwEw"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
-              "client_type": 3
-            },
-            {
-              "client_id": "146270386030-9nf8lo9tjhp4srlapu4t9d9jjr0mt1ji.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "com.example.utilisateur"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
         "mobilesdk_app_id": "1:146270386030:android:7ff570f8922e4b4d3a337f",
         "android_client_info": {
           "package_name": "app.madior.sens4tapp"
@@ -50,113 +14,13 @@
       },
       "oauth_client": [
         {
-          "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyAW3VC8xPt_Vb6WFIUY7qGc0FDbbv0xwEw"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
-              "client_type": 3
-            },
-            {
-              "client_id": "146270386030-9nf8lo9tjhp4srlapu4t9d9jjr0mt1ji.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "com.example.utilisateur"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:146270386030:android:fe8e8c1f1ddad93c3a337f",
-        "android_client_info": {
-          "package_name": "com.example.datas_collection"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyAW3VC8xPt_Vb6WFIUY7qGc0FDbbv0xwEw"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
-              "client_type": 3
-            },
-            {
-              "client_id": "146270386030-9nf8lo9tjhp4srlapu4t9d9jjr0mt1ji.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "com.example.utilisateur"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:146270386030:android:9132713ec2c014313a337f",
-        "android_client_info": {
-          "package_name": "com.example.editeur_app"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyAW3VC8xPt_Vb6WFIUY7qGc0FDbbv0xwEw"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
-              "client_type": 3
-            },
-            {
-              "client_id": "146270386030-9nf8lo9tjhp4srlapu4t9d9jjr0mt1ji.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "com.example.utilisateur"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:146270386030:android:501b9b4d65d45f513a337f",
-        "android_client_info": {
-          "package_name": "com.example.utilisateur"
-        }
-      },
-      "oauth_client": [
+          "client_id": "146270386030-5d4sm0cl7eqvtjaq1oivt6b85nnm6p8o.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.madior.sens4tapp",
+            "certificate_hash": "fc1dc164e4ca215b15e9e5d0b9552d7e2bbaaf24"
+          }
+        },
         {
           "client_id": "146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com",
           "client_type": 3

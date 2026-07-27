@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+// ignore: must_be_immutable
 class BuildInfoItem extends StatelessWidget {
   final String label;
   final String value;
@@ -19,7 +20,7 @@ class BuildInfoItem extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: color?.withOpacity(0.08),
+          color: color.withOpacity(0.08),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Column(

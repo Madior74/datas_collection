@@ -118,6 +118,8 @@ class _UserDetailState extends State<UserDetail> {
 
           var userData = snapshot.data!.data() as Map<String, dynamic>;
 
+          final role = userData['role'] ?? 'utilisateur';
+
           return Padding(
             padding: const EdgeInsets.all(16.0),
             child: SingleChildScrollView(
@@ -189,7 +191,7 @@ class _UserDetailState extends State<UserDetail> {
                                       onPressed: () {
                                         _showRoleUpdateDialog(
                                           context,
-                                          userData['role'],
+                                          role,
                                           widget.userId,
                                         );
                                       },

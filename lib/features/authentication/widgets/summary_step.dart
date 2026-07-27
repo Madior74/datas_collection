@@ -107,7 +107,7 @@ class SummaryStep extends StatelessWidget {
             child: ElevatedButton(
               onPressed: isLoading || !termsAccepted ? null : onConfirm,
               style: ElevatedButton.styleFrom(
-                backgroundColor: successColor,
+                backgroundColor: primaryColor,
                 minimumSize: const Size(double.infinity, 56),
               ),
               child: isLoading

@@ -270,7 +270,7 @@ class FirestoreHelper {
             .delete();
       }
     } catch (e) {
-      print("Erreur lors de la suppression des cotisations: $e");
+       throw Exception("Erreur lors de la suppression des cotisations: $e");
     }
   }
 
@@ -311,7 +311,7 @@ class FirestoreHelper {
         print("Groupe $groupeId initialisé avec valeurEpargnes: $totalEpargnes");
       }
     } catch (e) {
-      print("Erreur lors de l'initialisation des valeurEpargnes: $e");
+    throw Exception("Erreur lors de l'initialisation des valeurEpargnes: $e");
     }
   }
 }

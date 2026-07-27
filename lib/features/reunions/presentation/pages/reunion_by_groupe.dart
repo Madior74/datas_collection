@@ -10,6 +10,7 @@ import 'package:datas_collection/features/presence/presentation/pages/presence_p
 import 'package:datas_collection/features/presence/presentation/provider/presence_provider.dart';
 import 'package:datas_collection/features/reunions/presentation/pages/new_reunion_page.dart';
 import 'package:datas_collection/features/reunions/presentation/provider/reunion_provider.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -43,6 +44,7 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
     final presenceProvider = context.read<PresenceProvider>();
     final creditProvider = context.read<CreditProvider>();
     final epargneProvider = context.read<EpargneProvider>();
+    final userProvider = context.read<UserProvider>();
     await reunionProvider.loadReunionByGroupe(widget.groupeId, widget.cycleId);
     //reunionIds
     final reunionIds = reunionProvider.reunionsByGroupes
@@ -63,6 +65,8 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
         await epargneProvider.loadEpargnesByOnlyReunion(reunion.id);
       }
     }
+
+    await userProvider.userData;
   }
 
   @override
@@ -71,6 +75,7 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
     final presencesProvider = Provider.of<PresenceProvider>(context);
     final epargnesProvider = Provider.of<EpargneProvider>(context);
     final creditsProvider = Provider.of<CreditProvider>(context);
+    final userProvider = context.read<UserProvider>();
 
     if (reunionProvider.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -102,21 +107,23 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
           ],
         ),
       ),
-
-      floatingActionButton: FloatingActionButton(
-        child: Icon(Icons.add, color: Colors.white),
-        onPressed: () => Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => NewReunionPage(
-              groupeId: widget.groupeId,
-              cycleId: widget.cycleId,
-              nomGroupe: widget.nomGroupe,
-              dateCreationGroupe: widget.dateCreationGroupe,
-            ),
-          ),
-        ),
-      ),
+      floatingActionButton: (userProvider.userRole == 'utilisateur')
+          ? FloatingActionButton(
+              heroTag: null,
+              child: const Icon(Icons.add, color: Colors.white),
+              onPressed: () => Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => NewReunionPage(
+                    groupeId: widget.groupeId,
+                    cycleId: widget.cycleId,
+                    nomGroupe: widget.nomGroupe,
+                    dateCreationGroupe: widget.dateCreationGroupe,
+                  ),
+                ),
+              ),
+            )
+          : null,
     );
   }
 
@@ -403,9 +410,9 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
                   }
                 } catch (e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text("Erreur: $e")),
-                    );
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text("Erreur: $e")));
                   }
                 }
               },

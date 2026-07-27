@@ -4,7 +4,7 @@ import 'package:datas_collection/features/authentication/pages/google_onboarding
 import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
 import 'package:datas_collection/features/authentication/pages/signup_screen.dart';
 import 'package:datas_collection/features/user/provider/user_provider.dart';
-import 'package:datas_collection/core/Widgets/my_textField.dart';
+import 'package:datas_collection/core/Widgets/my_text_field.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
 import 'package:datas_collection/core/shared/theme/style.dart';
 
@@ -394,14 +394,10 @@ class LoginState extends State<LoginScreen> {
           .collection('users')
           .doc(newUser.uid)
           .get();
-      print("new User:$newUser");
-      print("!doc.exists ");
-      print(!doc.exists);
-      print(doc);
+   
       if (!doc.exists ||
           doc.data()?['cluster'] == null ||
           doc.data()?['profil'] == null) {
-        print("doc:$doc");
 
         if (mounted) {
           Navigator.pushReplacement(

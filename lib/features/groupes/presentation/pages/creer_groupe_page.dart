@@ -1,7 +1,7 @@
 import 'package:datas_collection/features/groupes/data/models/regles_model.dart';
 import 'package:datas_collection/features/groupes/presentation/provider/groupe_provider.dart';
 import 'package:datas_collection/features/user/provider/user_provider.dart';
-import 'package:datas_collection/core/Widgets/my_textField.dart';
+import 'package:datas_collection/core/Widgets/my_text_field.dart';
 import 'package:datas_collection/core/Widgets/section_card.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
 import 'package:flutter/material.dart';
@@ -28,7 +28,6 @@ class _CreerGroupePageState extends State<CreerGroupePage> {
   final _tauxInteretPret = TextEditingController();
   final _nomFondSpecialCtrl = TextEditingController();
   final _montantFondSpecialCtrl = TextEditingController();
-  bool _actif = true;
   final _descriptionFondSpecialCtrl = TextEditingController();
 
   @override
@@ -274,10 +273,7 @@ class _CreerGroupePageState extends State<CreerGroupePage> {
         return;
       }
 
-      print('User cluster: ${userProvider.userCluster}');
-      print('Is admin: ${userProvider.isAdmin}');
-      print('User data: ${userProvider.userData}');
-      print('User ID: ${userProvider.userData?['uid']}');
+    
 
       if (userProvider.userCluster.isEmpty && !userProvider.isAdmin) {
         if (!mounted) return;

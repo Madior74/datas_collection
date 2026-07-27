@@ -49,8 +49,8 @@ class ReunionRemoteDatasource {
   //delete reunion with cascade
   Future<void> deleteReunion(
     String groupeId,
-    String reunionId,
     String cycleId,
+    String reunionId,
   ) async {
     final batch = firestore.batch();
     print("Suppression du réunion");

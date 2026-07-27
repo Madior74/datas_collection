@@ -1,6 +1,6 @@
+import 'package:datas_collection/core/shared/theme/colors.dart';
 import 'package:datas_collection/features/authentication/controller/auth_controller.dart';
 import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
-import 'package:datas_collection/features/home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,13 +14,10 @@ class Step3ProfileScreen extends ConsumerStatefulWidget {
   const Step3ProfileScreen({super.key});
 
   @override
-  ConsumerState<Step3ProfileScreen> createState() =>
-      _Step3ProfileScreenState();
+  ConsumerState<Step3ProfileScreen> createState() => _Step3ProfileScreenState();
 }
 
-class _Step3ProfileScreenState
-    extends ConsumerState<Step3ProfileScreen> {
-  
+class _Step3ProfileScreenState extends ConsumerState<Step3ProfileScreen> {
   String? _selectedProfil;
   bool _submitted = false;
 
@@ -28,11 +25,11 @@ class _Step3ProfileScreenState
     setState(() => _submitted = true);
     if (_selectedProfil == null) return;
 
-    ref.read(registrationControllerProvider.notifier)
+    ref
+        .read(registrationControllerProvider.notifier)
         .updateProfil(_selectedProfil!);
 
-    await ref.read(registrationControllerProvider.notifier)
-        .createAccount();
+    await ref.read(registrationControllerProvider.notifier).createAccount();
   }
 
   @override
@@ -43,8 +40,10 @@ class _Step3ProfileScreenState
     ref.listen(registrationControllerProvider, (prev, next) {
       if (next is AsyncError) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erreur : ${next.error}'),
-              backgroundColor: Colors.red),
+          SnackBar(
+            content: Text('Erreur : ${next.error}'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       if (next is AsyncData && next.value == true) {
@@ -62,55 +61,65 @@ class _Step3ProfileScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Sélectionnez votre profil *',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            
+            const Text(
+              'Sélectionnez votre profil *',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+
             // ── RADIO BUTTONS ─────────────────────
-            ...kProfils.map((profil) => RadioListTile<String>(
-              title: Text(profil),
-              value: profil,
-              groupValue: _selectedProfil,
-              activeColor: Colors.deepPurple,
-              onChanged: (value) => setState(() {
-                _selectedProfil = value;
-              }),
-            )),
+            ...kProfils.map(
+              (profil) => RadioListTile<String>(
+                title: Text(profil),
+                value: profil,
+                groupValue: _selectedProfil,
+                activeColor: Colors.deepPurple,
+                onChanged: (value) => setState(() {
+                  _selectedProfil = value;
+                }),
+              ),
+            ),
 
             // Afficher erreur si soumis sans sélection
             if (_submitted && _selectedProfil == null)
               const Padding(
                 padding: EdgeInsets.only(left: 16),
-                child: Text('Veuillez choisir un profil',
-                    style: TextStyle(color: Colors.red)),
+                child: Text(
+                  'Veuillez choisir un profil',
+                  style: TextStyle(color: Colors.red),
+                ),
               ),
-            
+
             const Spacer(),
-            
+
             // ── BOUTONS NAVIGATION ────────────────
-            Row(children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: state is AsyncLoading
-                      ? null : () => Navigator.pop(context),
-                  child: const Text('← Retour'),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: state is AsyncLoading
-                      ? null : _onCreateAccount,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.deepPurple,
-                    minimumSize: const Size(double.infinity, 56),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: state is AsyncLoading
+                        ? null
+                        : () => Navigator.pop(context),
+                    child: const Text('← Retour'),
                   ),
-                  child: state is AsyncLoading
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text('Créer le compte ✓',
-                            style: TextStyle(color: Colors.white)),
                 ),
-              ),
-            ]),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: state is AsyncLoading ? null : _onCreateAccount,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.deepPurple,
+                      minimumSize: const Size(double.infinity, 56),
+                    ),
+                    child: state is AsyncLoading
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text(
+                            'Créer le compte ✓',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -145,8 +154,7 @@ class _ProfileStepState extends State<ProfileStep> {
   @override
   void initState() {
     super.initState();
-    _profile =
-        widget.selectedProfile.isEmpty ? null : widget.selectedProfile;
+    _profile = widget.selectedProfile.isEmpty ? null : widget.selectedProfile;
   }
 
   void _onNext() {
@@ -165,9 +173,9 @@ class _ProfileStepState extends State<ProfileStep> {
         children: [
           Text(
             'Votre profil',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
           ...kProfils.map(
@@ -175,7 +183,7 @@ class _ProfileStepState extends State<ProfileStep> {
               title: Text(profil),
               value: profil,
               groupValue: _profile,
-              activeColor: Colors.deepPurple,
+              activeColor: primaryColor,
               onChanged: (v) => setState(() => _profile = v),
             ),
           ),
@@ -198,7 +206,7 @@ class _ProfileStepState extends State<ProfileStep> {
                 child: ElevatedButton(
                   onPressed: _onNext,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.deepPurple,
+                    backgroundColor: primaryColor,
                   ),
                   child: const Text(
                     'Suivant →',

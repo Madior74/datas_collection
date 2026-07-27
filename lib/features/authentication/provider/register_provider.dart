@@ -120,6 +120,7 @@ class RegisterProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } on firebase_auth.FirebaseAuthException catch (e) {
+      print("erreur Firebase Auth: ${e.message}");
       _errorMessage = switch (e.code) {
         'email-already-in-use' => 'Cet email est déjà utilisé.',
         'weak-password' => 'Le mot de passe est trop faible.',

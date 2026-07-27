@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:datas_collection/core/Widgets/bottom_navigation.dart';
 import 'package:datas_collection/core/Widgets/build_info_item.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
@@ -8,9 +10,14 @@ import 'package:datas_collection/features/epargne/presentation/provider/epargne_
 import 'package:datas_collection/features/membres/presentation/provider/membre_provider.dart';
 import 'package:datas_collection/features/presence/presentation/pages/presence_page.dart';
 import 'package:datas_collection/features/presence/presentation/provider/presence_provider.dart';
+import 'package:datas_collection/features/reunions/export/export_dialog.dart';
+import 'package:datas_collection/features/reunions/export/export_service.dart';
 import 'package:datas_collection/features/reunions/presentation/provider/reunion_provider.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 class ReunionListPage extends StatefulWidget {
@@ -29,10 +36,13 @@ class _ReunionListPageState extends State<ReunionListPage> {
 
   Future<void> _loadData() async {
     final reunionProvider = context.read<ReunionProvider>();
+    final userProvider = context.read<UserProvider>();
     final presenceProvider = context.read<PresenceProvider>();
     final creditProvider = context.read<CreditProvider>();
     final epargneProvider = context.read<EpargneProvider>();
     await reunionProvider.getAllReunions();
+
+    await userProvider.userData;
     final reunionIds = reunionProvider.reunions
         .map((reunion) => reunion.id)
         .toList();
@@ -55,6 +65,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
   @override
   Widget build(BuildContext context) {
     final reunionProvider = Provider.of<ReunionProvider>(context);
+    final userProvider = Provider.of<UserProvider>(context);
     final presencesProvider = Provider.of<PresenceProvider>(context);
     final epargnesProvider = Provider.of<EpargneProvider>(context);
     final creditsProvider = Provider.of<CreditProvider>(context);
@@ -72,6 +83,104 @@ class _ReunionListPageState extends State<ReunionListPage> {
           ' Mes réunions',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
+
+        actions: [
+          if (userProvider.userRole != 'utilisateur')
+            TextButton.icon(
+              icon: const Icon(Icons.download, color: Colors.white),
+              label: Text(
+                'Exporter vers Excel',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontStyle: FontStyle.italic,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              onPressed: () {
+                final allReunions = reunionProvider.reunions;
+
+                final availableClusters =
+                    allReunions
+                        .map((r) => r.userCluster)
+                        .where((c) => c.isNotEmpty)
+                        .toSet()
+                        .toList()
+                      ..sort();
+                final availableUsers =
+                    allReunions
+                        .map((r) => r.userEmail)
+                        .where((e) => e.isNotEmpty)
+                        .toSet()
+                        .toList()
+                      ..sort();
+                final availableGroups =
+                    allReunions
+                        .map((r) => r.groupeId)
+                        .where((g) => g.isNotEmpty)
+                        .toSet()
+                        .toList()
+                      ..sort();
+                print("Exportation allRéunions:$allReunions");
+                print("Exportation availableGroups:$availableGroups");
+                showDialog<ReunionExportSelection>(
+                  context: context,
+                  builder: (ctx) => ReunionExportDialog(
+                    allReunions: allReunions,
+                    availableClusters: availableClusters,
+                    availableUsers: availableUsers,
+                    availableGroups: availableGroups,
+                  ),
+                ).then((selection) async {
+                  if (selection == null || selection.reunions.isEmpty) {
+                    return;
+                  }
+                  if (!context.mounted) return;
+
+                  try {
+                    final exportService = ExportService();
+                    final bytes = exportService.exportToExcel(
+                      reunions: selection.reunions,
+                      presenceCounts: {
+                        for (final r in selection.reunions)
+                          r.id: presencesProvider.getPresenceCount(r.id),
+                      },
+                      epargneTotals: {
+                        for (final r in selection.reunions)
+                          r.id: epargnesProvider.getTotalEpargneForReunion(
+                            r.id,
+                          ),
+                      },
+                      creditTotals: {
+                        for (final r in selection.reunions)
+                          r.id: creditsProvider.getTotalCreditForReunion(r.id),
+                      },
+                      includePresence: selection.includePresence,
+                    );
+                    final fileName =
+                        'exportation_des_reunions_${DateTime.now().millisecondsSinceEpoch}.xlsx';
+                    final dir = await getApplicationDocumentsDirectory();
+                    final file = File('${dir.path}/$fileName');
+                    await file.writeAsBytes(bytes);
+                    final result = await OpenFilex.open(file.path);
+                    if (!context.mounted) return;
+                    if (result.type != ResultType.done) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Fichier enregistré : ${file.path}'),
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    print("Erreur lors de l'exportation:$e");
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Erreur export : $e')),
+                    );
+                  }
+                });
+              },
+            ),
+        ],
       ),
 
       body: Container(

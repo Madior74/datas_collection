@@ -11,13 +11,13 @@ class MyFirebaseException extends AppException {
 }
 
 class NotFoundException extends AppException {
-  NotFoundException(String message) : super(message);
+  NotFoundException(super.message);
 }
 
 class NetworkException extends AppException {
-  NetworkException(String message) : super(message);
+  NetworkException(super.message);
 }
 
 class DuplicateException extends AppException {
-  DuplicateException(String message) : super(message);
+  DuplicateException(super.message);
 }

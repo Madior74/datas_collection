@@ -83,16 +83,20 @@ class _ListeGroupesPageState extends State<ListeGroupesPage> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const CreerGroupePage()),
-          );
-        },
-        backgroundColor: primaryColor,
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: (userProvider.userRole == 'utilisateur')
+          ? FloatingActionButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const CreerGroupePage(),
+                  ),
+                );
+              },
+              backgroundColor: primaryColor,
+              child: const Icon(Icons.add),
+            )
+          : null,
     );
   }
 

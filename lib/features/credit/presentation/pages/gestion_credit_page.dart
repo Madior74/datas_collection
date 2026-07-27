@@ -137,10 +137,7 @@ class _GestionCreditPageState extends State<GestionCreditPage> {
             itemBuilder: (context, index) {
               final credit = provider.creditsByGroupeCycleReunion[index];
               final prenomMembre = _membreLabel(credit.membreId);
-              final membre = widget.membresPresents.map((mem) => mem.membreId);
-              print(
-                "membreId:${credit.membreId}  and membre.membreId :${widget.membresPresents}",
-              );
+
               return CreditCard(
                 membre: prenomMembre,
                 credit: credit,

@@ -80,7 +80,6 @@ class MembreRemoteDatasource {
     String cycleId,
   ) async {
     try {
-      print("recupération des membres");
 
       final snapshot = await datasource.membresRef(groupeId, cycleId).get();
       return snapshot.docs
