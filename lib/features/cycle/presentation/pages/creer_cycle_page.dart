@@ -17,7 +17,7 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
   final _formKey = GlobalKey<FormState>();
   final _numeroCycleController = TextEditingController();
   final _partController = TextEditingController();
-  bool _actif = true;
+  bool _actif = false;
 
   @override
   void dispose() {
@@ -80,7 +80,7 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
       controller: _partController,
       keyboardType: TextInputType.number,
       decoration: const InputDecoration(
-        labelText: 'Part (nombre de parts)',
+        labelText: 'Valeur de chaque part',
         prefixIcon: Icon(Icons.pie_chart),
         border: OutlineInputBorder(),
       ),
@@ -101,7 +101,10 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('Actif'),
-      subtitle: const Text('Ce cycle est actuellement actif'),
+      subtitle: const Text(
+        'ATTENTION : si un cycle est déjà actif, '
+        'cette action sera refusée. Utilisez le bouton "Activer" sur la liste.',
+      ),
       value: _actif,
       onChanged: (value) => setState(() => _actif = value),
     );
@@ -142,7 +145,7 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
 
     final provider = context.read<CycleProvider>();
     final userProvider = context.read<UserProvider>();
-    
+
     final userData = userProvider.userData;
     final prenom = userData?['prenom']?.toString() ?? '';
     final nom = userData?['nom']?.toString() ?? '';
@@ -152,6 +155,30 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
     final numeroCycle = int.parse(_numeroCycleController.text);
     final part = int.parse(_partController.text);
 
+    //cycle actif n'existe
+    if (provider.hasActiveCycle) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Un cycle est déjà actif. Activez-le ou désactivez-le d\'abord.',
+          ),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+      return;
+    }
+
+    //  unicité du numéro de cycle
+    final existeDeja = provider.cycles.any((c) => c.numeroCycle == numeroCycle);
+    if (existeDeja) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Le cycle numéro $numeroCycle existe déjà.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+      return;
+    }
     final success = await provider.createCycle(
       groupeId: widget.groupeId,
       numeroCycle: numeroCycle,
@@ -164,9 +191,9 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
 
     if (success) {
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cycle créé avec succès!')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Cycle créé avec succès!')));
     } else if (provider.errorMessage != null) {
       ScaffoldMessenger.of(
         context,

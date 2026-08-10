@@ -79,7 +79,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
         iconTheme: const IconThemeData(color: Colors.white),
         centerTitle: true,
         backgroundColor: primaryColor,
-        title: Text(
+        title: const Text(
           ' Mes réunions',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
@@ -88,7 +88,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
           if (userProvider.userRole != 'utilisateur')
             TextButton.icon(
               icon: const Icon(Icons.download, color: Colors.white),
-              label: Text(
+              label: const Text(
                 'Exporter vers Excel',
                 style: TextStyle(
                   color: Colors.white,
@@ -215,7 +215,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
           children: [
             CircularProgressIndicator(color: primaryColor),
             const SizedBox(height: 16),
-            Text("Chargement des présences ..."),
+            const Text("Chargement des présences ..."),
           ],
         ),
       );
@@ -227,7 +227,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
           children: [
             CircularProgressIndicator(color: primaryColor),
             const SizedBox(height: 16),
-            Text("Chargement des épargnes ..."),
+            const Text("Chargement des épargnes ..."),
           ],
         ),
       );
@@ -240,7 +240,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
           children: [
             CircularProgressIndicator(color: primaryColor),
             const SizedBox(height: 16),
-            Text("Chargement des crédit ..."),
+            const Text("Chargement des crédit ..."),
           ],
         ),
       );
@@ -334,12 +334,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    // IconButton(
-                    //   onPressed: () {
-                    //     _deleteReunion(reunion.id);
-                    //   },
-                    //   icon: Icon(Icons.delete, color: Colors.red.shade400),
-                    // ),
+                    
                   ],
                 ),
                 Row(
@@ -380,7 +375,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
                       ),
                     ),
 
-                    SizedBox(width: 16),
+                    const SizedBox(width: 16),
 
                     Expanded(
                       child: BuildInfoItem(

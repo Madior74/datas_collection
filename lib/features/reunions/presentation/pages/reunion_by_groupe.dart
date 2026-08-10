@@ -88,7 +88,7 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
         backgroundColor: primaryColor,
         title: Text(
           'Réunions du groupe ${widget.nomGroupe}',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
       ),
 
@@ -141,7 +141,7 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
           children: [
             CircularProgressIndicator(color: primaryColor),
             const SizedBox(height: 16),
-            Text("Chargement des présences ..."),
+            const Text("Chargement des présences ..."),
           ],
         ),
       );
@@ -166,7 +166,7 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
           children: [
             CircularProgressIndicator(color: primaryColor),
             const SizedBox(height: 16),
-            Text("Chargement des crédit ..."),
+            const Text("Chargement des crédit ..."),
           ],
         ),
       );

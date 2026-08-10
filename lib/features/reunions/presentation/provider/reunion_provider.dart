@@ -30,7 +30,10 @@ class ReunionProvider extends ChangeNotifier {
     required String nomGroupe,
     required DateTime date,
     required DateTime dateCreationGroupe,
-
+    required bool reponseS4T,
+    required bool reponsePRM,
+    required bool reponseEduFin,
+    required bool reponseAGR,
     required String description,
     required TypeReunion type,
   }) async {
@@ -44,6 +47,7 @@ class ReunionProvider extends ChangeNotifier {
       final newReunion = ReunionModel(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         groupeId: groupeId,
+
         cycleId: cycleId,
         nomGroupe: nomGroupe,
         dateCreationGroupe: dateCreationGroupe,
@@ -53,6 +57,10 @@ class ReunionProvider extends ChangeNotifier {
         date: date,
         description: description,
         createdAt: DateTime.now(),
+        reponseS4T: reponseS4T,
+        reponsePRM: reponsePRM,
+        reponseEduFin: reponseEduFin,
+        reponseAGR: reponseAGR,
       );
       await repository.createReunion(groupeId, cycleId, newReunion);
       await loadReunionByGroupe(groupeId, cycleId);

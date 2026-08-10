@@ -100,6 +100,44 @@ class _ListeCyclesPageState extends State<ListeCyclesPage> {
         ),
       );
     }
+    final hasActive = cycles.any((c) => c.actif);
+    if (!hasActive) {
+      return Column(
+        children: [
+          Container(
+            margin: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.orange.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.orange.withOpacity(0.3)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Aucun cycle actif. Activez un cycle pour effectuer des actions.',
+                    style: TextStyle(color: Colors.orange[900]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: cycles.length,
+              itemBuilder: (context, index) {
+                final cycle = cycles[index];
+                return _buildCycleCard(cycle);
+              },
+            ),
+          ),
+        ],
+      );
+    }
 
     return ListView.builder(
       padding: const EdgeInsets.all(16),
@@ -112,6 +150,9 @@ class _ListeCyclesPageState extends State<ListeCyclesPage> {
   }
 
   Widget _buildCycleCard(Cycle cycle) {
+    final provider = Provider.of<CycleProvider>(context, listen: false);
+    final isActif = cycle.actif;
+
     return InkWell(
       onTap: () => _navigateToDetail(context, cycle),
       borderRadius: BorderRadius.circular(16),
@@ -178,9 +219,7 @@ class _ListeCyclesPageState extends State<ListeCyclesPage> {
                     child: BuildInfoItem(
                       icon: Icons.calendar_today,
                       label: 'Créé le',
-                      value: DateFormat(
-                        'dd MMM yyyy',
-                      ).format(cycle.dateCreation),
+                      value: DateFormat('dd MMM yyyy').format(cycle.dateCreation),
                       color: Colors.blue,
                     ),
                   ),
@@ -197,6 +236,35 @@ class _ListeCyclesPageState extends State<ListeCyclesPage> {
                   ),
                 ],
               ),
+              // NOUVEAU : bouton d'activation
+              const SizedBox(height: 12),
+              if (!isActif)
+                ElevatedButton.icon(
+                  onPressed: provider.isLoading
+                      ? null
+                      : () => _activerCycle(context, cycle),
+                  icon: const Icon(Icons.play_arrow, size: 18),
+                  label: const Text('Activer ce cycle'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'Cycle actif',
+                    style: TextStyle(
+                      color: Colors.green,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -259,5 +327,57 @@ class _ListeCyclesPageState extends State<ListeCyclesPage> {
         ).loadCyclesByGroupe(widget.groupeId);
       }
     });
+  }
+
+  //methode
+  Future<void> _activerCycle(BuildContext context, Cycle cycle) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 48),
+        title: Text('Activer le cycle ${cycle.numeroCycle} ?'),
+        content: const Text(
+          'Cela désactivera le cycle actuellement actif. '
+          'Cette action est irréversible. Continuer ?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('Activer'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final provider = context.read<CycleProvider>();
+    final success = await provider.activateCycle(
+      widget.groupeId,
+      cycle.id,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Cycle ${cycle.numeroCycle} activé avec succès'),
+          backgroundColor: const Color(0xFF10B981),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(provider.errorMessage ?? 'Erreur lors de l\'activation'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
   }
 }

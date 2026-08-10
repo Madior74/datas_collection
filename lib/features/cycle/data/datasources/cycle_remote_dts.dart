@@ -19,4 +19,18 @@ class CycleRemoteDts {
     final snapshot = await datasource.cycleRef(groupeId).get();
     return snapshot.docs.map((doc) => Cycle.fromMap(doc.data())).toList();
   }
+
+  Future<void> activateCycle(String groupeId, String nouveauCycleId) async {
+    final firestore = FirebaseFirestore.instance;
+    final cyclesRef = datasource.cycleRef(groupeId);
+    final snapshot = await cyclesRef.get();
+    final cycles = snapshot.docs;
+
+    await firestore.runTransaction((transaction) async {
+      for (final doc in cycles) {
+        final isNouveau = doc.id == nouveauCycleId;
+        transaction.update(doc.reference, {'actif': isNouveau});
+      }
+    });
+  }
 }

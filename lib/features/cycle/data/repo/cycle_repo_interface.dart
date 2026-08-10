@@ -6,4 +6,5 @@ abstract class CycleRepoInterface {
   Future<Cycle?> getcyCleById(String groupeId, String cycleId);
   Future<void> updateycle(Cycle cycle);
   Future<void> deleteCycle(String groupeId, String cycleId);
+  Future<void> activateCycle(String groupeId, String nouveauCycleId);
 }
