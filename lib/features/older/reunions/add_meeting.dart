@@ -241,7 +241,7 @@ class _AddMeetingState extends State<AddMeeting> {
       decoration: InputDecoration(
         labelText: labelText,
         prefixIcon: Icon(Icons.info),
-        border: OutlineInputBorder(),
+        border: const OutlineInputBorder(),
       ),
       initialValue: currentValue,
       items: reponses.map((String response) {

@@ -18,7 +18,8 @@ class DetailCyclePage extends StatefulWidget {
     super.key,
     required this.groupeId,
     required this.cycleId,
-    required this.nomGroupe, required this.dateCreationGroupe,
+    required this.nomGroupe,
+    required this.dateCreationGroupe,
   });
 
   @override
@@ -40,12 +41,19 @@ class _DetailCyclePageState extends State<DetailCyclePage> {
   @override
   Widget build(BuildContext context) {
     final cycleProvider = Provider.of<CycleProvider>(context);
+    final cycle = cycleProvider.cycleActuel;
 
     return Scaffold(
       appBar: AppBar(
         title: Text('Cycle - ${widget.nomGroupe}'),
         backgroundColor: primaryColor,
         actions: [
+          if (cycle != null && !cycle.actif)
+            IconButton(
+              icon: const Icon(Icons.play_arrow),
+              tooltip: 'Activer ce cycle',
+              onPressed: () => _activerCycle(context),
+            ),
           IconButton(
             icon: const Icon(Icons.delete),
             onPressed: () => _supprimerCycle(context),
@@ -192,6 +200,9 @@ class _DetailCyclePageState extends State<DetailCyclePage> {
   }
 
   Widget _buildActionsCard(BuildContext context) {
+    final cycle = context.read<CycleProvider>().cycleActuel;
+    final isActif = cycle?.actif ?? false;
+
     return Card(
       elevation: 4,
       child: Padding(
@@ -204,32 +215,70 @@ class _DetailCyclePageState extends State<DetailCyclePage> {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
-            ListTile(
-              leading: const Icon(Icons.people, color: Colors.blue),
-              title: const Text('Gérer les membres'),
-              subtitle: const Text('Ajouter ou supprimer des membres'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _gererMembres(context),
+            _buildActionTile(
+              context,
+              icon: Icons.people,
+              color: Colors.blue,
+              title: 'Gérer les membres',
+              subtitle: 'Ajouter ou supprimer des membres',
+              onTap: isActif ? () => _gererMembres(context) : null,
             ),
             const Divider(),
-            ListTile(
-              leading: const Icon(Icons.event, color: Colors.orange),
-              title: const Text('Gérer les réunions'),
-              subtitle: const Text('Planifier et voir les réunions'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _gererReunions(context),
+            _buildActionTile(
+              context,
+              icon: Icons.event,
+              color: Colors.orange,
+              title: 'Gérer les réunions',
+              subtitle: 'Planifier et voir les réunions',
+              onTap: isActif ? () => _gererReunions(context) : null,
             ),
             const Divider(),
-            ListTile(
-              leading: const Icon(Icons.payments, color: Colors.green),
-              title: const Text('Gérer les contributions'),
-              subtitle: const Text('Suivi des cotisations et fonds sociaux'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _gererContributions(context),
+            _buildActionTile(
+              context,
+              icon: Icons.payments,
+              color: Colors.green,
+              title: 'Gérer les contributions',
+              subtitle: 'Suivi des cotisations et fonds sociaux',
+              onTap: isActif ? () => _gererContributions(context) : null,
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildActionTile(
+    BuildContext context, {
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+  }) {
+    final isDisabled = onTap == null;
+
+    return ListTile(
+      leading: Icon(icon, color: isDisabled ? Colors.grey : color),
+      title: Text(
+        title,
+        style: TextStyle(
+          color: isDisabled ? Colors.grey : null,
+          fontWeight: isDisabled ? FontWeight.normal : FontWeight.w500,
+        ),
+      ),
+      subtitle: Text(
+        isDisabled
+            ? 'Le cycle doit être actif pour accéder à cette fonctionnalité'
+            : subtitle,
+        style: TextStyle(
+          color: isDisabled ? Colors.grey[400] : null,
+          fontSize: isDisabled ? 12 : null,
+        ),
+      ),
+      trailing: isDisabled
+          ? const Icon(Icons.lock, color: Colors.grey, size: 18)
+          : const Icon(Icons.chevron_right),
+      onTap: onTap,
     );
   }
 
@@ -249,7 +298,7 @@ class _DetailCyclePageState extends State<DetailCyclePage> {
       MaterialPageRoute(
         builder: (context) => ReunionByGroupe(
           dateCreationGroupe: widget.dateCreationGroupe,
-        
+
           groupeId: widget.groupeId,
           cycleId: widget.cycleId,
           nomGroupe: widget.nomGroupe,
@@ -302,6 +351,61 @@ class _DetailCyclePageState extends State<DetailCyclePage> {
       Navigator.pop(context, true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cycle supprimé avec succès')),
+      );
+    }
+  }
+
+  //methode
+  Future<void> _activerCycle(BuildContext context) async {
+    final cycle = context.read<CycleProvider>().cycleActuel;
+    if (cycle == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(
+          Icons.warning_amber_rounded,
+          color: Colors.orange,
+          size: 48,
+        ),
+        title: Text('Activer le cycle ${cycle.numeroCycle} ?'),
+        content: const Text(
+          'Cela désactivera le cycle actuellement actif. Continuer ?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('Activer'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final provider = context.read<CycleProvider>();
+    final success = await provider.activateCycle(widget.groupeId, cycle.id);
+
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Cycle ${cycle.numeroCycle} activé'),
+          backgroundColor: const Color(0xFF10B981),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(provider.errorMessage ?? 'Erreur'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
       );
     }
   }

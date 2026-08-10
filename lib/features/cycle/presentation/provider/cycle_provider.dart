@@ -16,6 +16,8 @@ class CycleProvider extends ChangeNotifier {
   Cycle? get cycleActuel => _cycleActuel;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+    bool get hasActiveCycle => _cycleActuel != null && _cycleActuel!.actif;
+
 
   Future<bool> createCycle({
     required String groupeId,
@@ -32,7 +34,7 @@ class CycleProvider extends ChangeNotifier {
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         groupeId: groupeId,
         numeroCycle: numeroCycle,
-        actif: true,
+        actif: false,
         part: part,
         dateCreation: DateTime.now(),
         createurNom: createurNom,
@@ -77,6 +79,23 @@ class CycleProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> activateCycle(String groupeId, String cycleId) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      await repository.activateCycle(groupeId, cycleId);
+      await loadCyclesByGroupe(groupeId);
+      await loadCycleActif(groupeId);
+      return true;
+    } catch (e) {
+      _setError('Erreur lors de l\'activation du cycle: $e');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
   Future<bool> updateCycle(Cycle cycle) async {
     _setLoading(true);
     _clearError();
@@ -108,6 +127,7 @@ class CycleProvider extends ChangeNotifier {
       _setLoading(false);
     }
   }
+
   //get cycle actif
   Future<void> loadCycleActif(String groupeId) async {
     _setLoading(true);

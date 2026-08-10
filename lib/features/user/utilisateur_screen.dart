@@ -31,9 +31,7 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
     final userProvider = Provider.of<UserProvider>(context);
 
     if (userProvider.isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
@@ -104,7 +102,8 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
 
             itemBuilder: (context, index) {
               DocumentSnapshot ds = usersList[index];
-
+              String prenom = ds['prenom'] ?? 'Inconnu';
+              String nom = ds['nom'] ?? 'Inconnu';
               return Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: GestureDetector(
@@ -123,10 +122,9 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
                     leading: CircleAvatar(
                       radius: 20,
                       backgroundColor: primaryColor,
-                      child: Text(
-                        ds['prenom'][0].toString().toUpperCase(),
-                        style: accronyme,
-                      ),
+                      child: prenom.isNotEmpty && nom.isNotEmpty
+                          ? Text("${prenom[0]}${nom[0]}", style: accronyme)
+                          : const Text("Prenomet Nom inconnue"),
                     ),
 
                     trailing: PopupMenuButton(

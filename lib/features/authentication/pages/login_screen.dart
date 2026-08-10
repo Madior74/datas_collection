@@ -58,7 +58,7 @@ class LoginState extends State<LoginScreen> {
               ),
 
               //
-              SizedBox(height: 15),
+              const SizedBox(height: 15),
               const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -255,7 +255,7 @@ class LoginState extends State<LoginScreen> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (context) {
-                                    return RegisterScreen();
+                                    return const RegisterScreen();
                                   },
                                 ),
                               );
@@ -290,26 +290,46 @@ class LoginState extends State<LoginScreen> {
       });
 
       try {
-        final user = await _auth.signInWithEmailAndPassword(
+        final userCredential = await _auth.signInWithEmailAndPassword(
           email: _emailEditController.text.trim(),
           password: _passwordEditController.text.trim(),
         );
+        final uid = userCredential.user!.uid;
 
-        if (!mounted) return;
+        final doc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .get();
 
-        setState(() {
-          _isLoading = false;
-        });
+        if (!doc.exists ||
+            doc.data()?['cluster'] == null ||
+            doc.data()?['profil'] == null) {
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const GoogleOnboardingScreen(),
+              ),
+            );
+          }
+          return;
+        } else {
+          if (!mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            backgroundColor: Colors.green,
-            content: Text(
-              'Authentification réussie',
-              style: TextStyle(fontWeight: FontWeight.bold),
+          setState(() {
+            _isLoading = false;
+          });
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: Colors.green,
+              content: Text(
+                'Authentification réussie',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
-          ),
-        );
+          );
+        }
 
         _emailEditController.clear();
         _passwordEditController.clear();
@@ -394,11 +414,10 @@ class LoginState extends State<LoginScreen> {
           .collection('users')
           .doc(newUser.uid)
           .get();
-   
+
       if (!doc.exists ||
           doc.data()?['cluster'] == null ||
           doc.data()?['profil'] == null) {
-
         if (mounted) {
           Navigator.pushReplacement(
             context,

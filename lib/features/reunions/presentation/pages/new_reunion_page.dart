@@ -17,7 +17,9 @@ class NewReunionPage extends StatefulWidget {
   const NewReunionPage({
     Key? key,
     required this.groupeId,
-    required this.cycleId, required this.nomGroupe, required this.dateCreationGroupe,
+    required this.cycleId,
+    required this.nomGroupe,
+    required this.dateCreationGroupe,
   }) : super(key: key);
 
   @override
@@ -25,6 +27,11 @@ class NewReunionPage extends StatefulWidget {
 }
 
 class _NewReunionPageState extends State<NewReunionPage> {
+  final List<String> reponses = ['Oui', 'Non'];
+  bool? selectedS4t;
+  bool? selectedPrm;
+  bool? selectedEduFin;
+  bool? selectedAGR;
   final _formKey = GlobalKey<FormState>();
   final _descriptionController = TextEditingController();
   final _lieuController = TextEditingController();
@@ -66,6 +73,10 @@ class _NewReunionPageState extends State<NewReunionPage> {
     try {
       final provider = context.read<ReunionProvider>();
       final reunion = await provider.createReunion(
+        reponseS4T: selectedS4t ?? false,
+        reponsePRM: selectedPrm ?? false,
+        reponseEduFin: selectedEduFin ?? false,
+        reponseAGR: selectedAGR ?? false,
         cycleId: widget.cycleId,
         groupeId: widget.groupeId,
         dateCreationGroupe: widget.dateCreationGroupe,
@@ -120,8 +131,8 @@ class _NewReunionPageState extends State<NewReunionPage> {
     final userProvider = Provider.of<UserProvider>(context);
     if (userProvider.isLoading) {
       return Scaffold(
-        appBar: AppBar(title: Text('Nouvelle Réunion')),
-        body: Center(child: CircularProgressIndicator()),
+        appBar: AppBar(title: const Text('Nouvelle Réunion')),
+        body: const Center(child: CircularProgressIndicator()),
       );
     }
 
@@ -321,8 +332,38 @@ class _NewReunionPageState extends State<NewReunionPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 32),
-
+              const SizedBox(height: 15),
+              SectionCard(
+                icon: Icons.model_training,
+                title: 'Formation du groupe',
+                color: const Color(0xFF3B82F6),
+                children: [
+                  _buildDropdown(
+                    'Le groupe est-il formé sur les standards de S4T ?',
+                    selectedS4t,
+                    (value) => setState(() => selectedS4t = value),
+                  ),
+                  const SizedBox(height: 15),
+                  _buildDropdown(
+                    'Le groupe est-il formé sur la PRM ?',
+                    selectedPrm,
+                    (value) => setState(() => selectedPrm = value),
+                  ),
+                  const SizedBox(height: 15),
+                  _buildDropdown(
+                    'Le groupe est-il formé sur l\'éducation Financière ?',
+                    selectedEduFin,
+                    (value) => setState(() => selectedEduFin = value),
+                  ),
+                  const SizedBox(height: 15),
+                  _buildDropdown(
+                    'Le groupe est-il formé sur les AGR ?',
+                    selectedAGR,
+                    (value) => setState(() => selectedAGR = value),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 15),
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -347,12 +388,12 @@ class _NewReunionPageState extends State<NewReunionPage> {
                             ),
                           ),
                         )
-                      : Row(
+                      : const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.add, size: 20),
-                            const SizedBox(width: 8),
-                            const Text(
+                            Icon(Icons.add, size: 20),
+                            SizedBox(width: 8),
+                            Text(
                               'Créer la réunion',
                               style: TextStyle(
                                 fontSize: 16,
@@ -367,6 +408,66 @@ class _NewReunionPageState extends State<NewReunionPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildDropdown(
+    String labelText,
+    bool? currentValue,
+    ValueChanged<bool?> onChanged,
+  ) {
+    return DropdownButtonFormField<bool>(
+      decoration: InputDecoration(
+        labelText: labelText,
+        labelStyle: const TextStyle(
+          fontSize: 13,
+          color: Color.fromARGB(255, 29, 30, 31),
+        ),
+        prefixIcon: Icon(
+          Icons.model_training,
+          size: 20,
+          color: const Color(0xFF94A3B8),
+        ),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 20,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: primaryColor, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
+        ),
+        errorStyle: const TextStyle(fontSize: 11, color: Color(0xFFEF4444)),
+      ),
+      initialValue: currentValue,
+      items: [
+        DropdownMenuItem<bool>(value: true, child: Text('Oui')),
+        DropdownMenuItem<bool>(value: false, child: Text('Non')),
+      ],
+      onChanged: onChanged,
+      validator: (value) {
+        if (value == null) {
+          return 'Veuillez sélectionner une Réponse';
+        }
+        return null;
+      },
     );
   }
 

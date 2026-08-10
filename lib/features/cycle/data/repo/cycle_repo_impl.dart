@@ -48,4 +48,11 @@ class CycleRepoImpl implements CycleRepoInterface {
     }
     return null;
   }
+
+  @override
+  Future<void> activateCycle(String groupeId, String nouveauCycleId) async {
+    await remoteDatasource.activateCycle(groupeId, nouveauCycleId);
+  }
+
+
 }

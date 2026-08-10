@@ -10,6 +10,10 @@ class ReunionModel {
   final String userCluster;
   final TypeReunion type;
   final DateTime date;
+  final bool reponseS4T;
+  final bool reponsePRM;
+  final bool reponseEduFin;
+  final bool reponseAGR;
   final String description;
   final DateTime createdAt;
   final DateTime dateCreationGroupe;
@@ -23,6 +27,10 @@ class ReunionModel {
     required this.userEmail,
     required this.type,
     required this.date,
+    required this.reponseS4T,
+    required this.reponsePRM,
+    required this.reponseEduFin,
+    required this.reponseAGR,
     required this.description,
     required this.createdAt,
     required this.dateCreationGroupe,
@@ -41,6 +49,10 @@ class ReunionModel {
       'date': date.toIso8601String(),
       'description': description,
       'createdAt': createdAt.toIso8601String(),
+      'reponseS4T': reponseS4T,
+      'reponsePRM': reponsePRM,
+      'reponseEduFin': reponseEduFin,
+      'reponseAGR': reponseAGR,
     };
   }
 
@@ -49,6 +61,9 @@ class ReunionModel {
       id: id ?? _string(map['id']),
       userCluster: _string(map['userCluster']),
       nomGroupe: _string(map['nomGroupe']),
+      reponseAGR: _bool(map['reponseAGR']),
+      reponseEduFin: _bool(map['reponseEduFin']),
+      reponsePRM: _bool(map['reponsePRM']),
       groupeId: _string(map['groupeId']),
       cycleId: _string(map['cycleId']),
       type: TypeReunion.values.firstWhere(
@@ -58,6 +73,7 @@ class ReunionModel {
       description: _string(map['description']),
       createdAt: _dateTimeFromValue(map['createdAt']),
       dateCreationGroupe: _dateTimeFromValue(map['dateCreationGroupe']),
+      reponseS4T: _bool(map['reponseS4T']),
 
       userEmail: _string(map['userEmail']),
     );
@@ -76,6 +92,15 @@ class ReunionModel {
 
   factory ReunionModel.fromMap(Map<String, dynamic> map, {String? id}) {
     return ReunionModel.fromFirestore(map, id: id);
+  }
+
+  static bool _bool(dynamic value, {bool fallback = false}) {
+    if (value == null) return fallback;
+    if (value is bool) return value;
+    if (value is String) {
+      return value.toLowerCase() == 'true';
+    }
+    return value.toString() == 'true';
   }
 
   static String _string(dynamic value, {String fallback = ''}) {
