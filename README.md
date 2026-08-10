@@ -27,7 +27,7 @@ Cette application permet aux utilisateurs de gérer des groupes d’épargne (to
 
 1. Clonez ce dépôt :
    ```bash
-   git clone <repo-url>
+  git clone <repo-url>](https://github.com/Madior74/datas_collection.git
    cd datas_collection
    ```
 2. Installez les dépendances :
