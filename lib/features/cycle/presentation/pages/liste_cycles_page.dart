@@ -100,45 +100,7 @@ class _ListeCyclesPageState extends State<ListeCyclesPage> {
         ),
       );
     }
-    final hasActive = cycles.any((c) => c.actif);
-    if (!hasActive) {
-      return Column(
-        children: [
-          Container(
-            margin: const EdgeInsets.all(16),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.orange.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.orange.withOpacity(0.3)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.warning_amber_rounded, color: Colors.orange),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Aucun cycle actif. Activez un cycle pour effectuer des actions.',
-                    style: TextStyle(color: Colors.orange[900]),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: cycles.length,
-              itemBuilder: (context, index) {
-                final cycle = cycles[index];
-                return _buildCycleCard(cycle);
-              },
-            ),
-          ),
-        ],
-      );
-    }
-
+  
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: cycles.length,

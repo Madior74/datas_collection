@@ -185,6 +185,7 @@ class _CreerGroupePageState extends State<CreerGroupePage> {
                   ),
                   const SizedBox(height: 16),
                   MyTextfield(
+                    keyboardType: TextInputType.phone,
                     controller: _telephonePresidentController,
                     labelText: 'Téléphone du président',
                     icon: Icons.phone,
@@ -218,6 +219,7 @@ class _CreerGroupePageState extends State<CreerGroupePage> {
                   ),
                   const SizedBox(height: 16),
                   MyTextfield(
+                          keyboardType: TextInputType.phone,
                     controller: _telephoneSecretaireController,
                     labelText: 'Téléphone du secrétaire',
                     icon: Icons.phone,

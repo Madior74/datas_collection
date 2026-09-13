@@ -148,6 +148,7 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
 
     final userData = userProvider.userData;
     final prenom = userData?['prenom']?.toString() ?? '';
+    final createurEmail = userData?['email']?.toString() ?? '';
     final nom = userData?['nom']?.toString() ?? '';
     final createurNom = '$prenom $nom'.trim();
     final creatorId = userData?['uid']?.toString() ?? '';
@@ -169,7 +170,7 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
     }
 
     //  unicité du numéro de cycle
-    final existeDeja = provider.cycles.any((c) => c.numeroCycle == numeroCycle);
+    final existeDeja = provider.cycles.any((c) => c.numeroCycle == numeroCycle );
     if (existeDeja) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -183,6 +184,7 @@ class _CreerCyclePageState extends State<CreerCyclePage> {
       groupeId: widget.groupeId,
       numeroCycle: numeroCycle,
       part: part,
+      createurEmail: createurEmail.isEmpty ? 'Inconnu' : createurEmail,
       createurNom: createurNom.isEmpty ? 'Inconnu' : createurNom,
       creatorId: creatorId,
     );

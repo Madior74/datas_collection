@@ -104,7 +104,7 @@ class _DetailFondSocialPageState extends State<DetailFondSocialPage> {
     }
 
     final dateFormatted = DateFormat('dd MMM yyyy').format(fond.dateCreation);
-
+    print("Status fond:${fond.actif}");
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -367,10 +367,10 @@ class _DetailFondSocialPageState extends State<DetailFondSocialPage> {
             const Divider(),
             ListTile(
               leading: Icon(
-                fond.actif ? Icons.toggle_off : Icons.toggle_on,
-                color: fond.actif ? Colors.orange : Colors.green,
+                fond.actif ? Icons.toggle_on : Icons.toggle_off,
+                color: fond.actif ? Colors.green : errorColor,
               ),
-              title: Text(fond.actif ? 'Désactiver' : 'Activer'),
+              title: Text(fond.actif ? 'Activé' : 'Désactivé'),
               subtitle: Text(
                 fond.actif ? 'Désactiver ce fond' : 'Réactiver ce fond',
               ),

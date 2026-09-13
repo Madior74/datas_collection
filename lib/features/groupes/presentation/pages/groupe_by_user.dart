@@ -1,9 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/core/Widgets/app_empty_states.dart';
 import 'package:datas_collection/features/groupes/presentation/pages/detail_groupe_page.dart';
 import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:provider/provider.dart';
 
 class GroupeByUser extends StatefulWidget {
@@ -73,17 +73,7 @@ class _GroupeByUserState extends State<GroupeByUser> {
         } else if (snapshot.hasError) {
           return Center(child: Text('Erreur: ${snapshot.error}'));
         } else if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-          return Center(
-            child: Column(
-              children: [
-                SvgPicture.asset("assets/images/sorry.svg"),
-                Text(
-                  "Aucun Groupe Trouvé",
-                  style: TextStyle(fontStyle: FontStyle.italic),
-                ),
-              ],
-            ),
-          );
+          return AppEmptyStates.groups();
         } else {
           // Filtrer selon le rôle si nécessaire
           List<DocumentSnapshot> filteredDocs = snapshot.data!.docs;
@@ -94,17 +84,7 @@ class _GroupeByUserState extends State<GroupeByUser> {
           }
 
           if (filteredDocs.isEmpty) {
-            return Center(
-              child: Column(
-                children: [
-                  SvgPicture.asset("assets/images/sorry.svg"),
-                  Text(
-                    "Aucun Groupe Trouvé",
-                    style: TextStyle(fontStyle: FontStyle.italic),
-                  ),
-                ],
-              ),
-            );
+            return AppEmptyStates.groups();
           }
 
           return ListView.builder(

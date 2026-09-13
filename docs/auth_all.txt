@@ -1,0 +1,2192 @@
+===== lib/features/authentication/provider/register_provider.dart =====
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/activity/data/models/activity_model.dart';
+import 'package:datas_collection/features/activity/data/models/activity_type.dart';
+import 'package:datas_collection/features/activity/data/repo/activity_repository_interface.dart';
+import 'package:datas_collection/features/authentication/model/registration_data.dart';
+import 'package:datas_collection/features/authentication/model/role.dart';
+import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
+import 'package:flutter/material.dart';
+
+class RegisterProvider extends ChangeNotifier {
+  RegistrationData _state = const RegistrationData();
+  final ActivityRepositoryInterface? activityRepositoryInterface;
+  int _currentStep = 0;
+  bool _isLoading = false;
+  bool _termsAccepted = false;
+  String? _errorMessage;
+  final String? _existingUid;
+
+  RegisterProvider({
+    String? initialPrenom,
+    String? initialNom,
+    String? initialEmail,
+    int startAtStep = 0,
+    String? existingUid,
+    this.activityRepositoryInterface,
+  }) : _currentStep = startAtStep,
+       _existingUid = existingUid,
+       _state = RegistrationData(
+         prenom: initialPrenom ?? '',
+         nom: initialNom ?? '',
+         email: initialEmail ?? '',
+         password: initialEmail != null ? 'google_oauth_dummy' : '',
+       );
+
+  RegistrationData get state => _state;
+  int get currentStep => _currentStep;
+  bool get isLoading => _isLoading;
+  bool get termsAccepted => _termsAccepted;
+  String? get errorMessage => _errorMessage;
+
+  double get progressValue => (_currentStep + 1) / 4;
+
+  void updatePersonalInfo({
+    required String firstName,
+    required String lastName,
+
+    required String email,
+    required String password,
+  }) {
+    _state = _state.copyWith(
+      prenom: firstName,
+      nom: lastName,
+      email: email,
+      password: password,
+    );
+    notifyListeners();
+  }
+
+  void updateCluster(String cluster) {
+    _state = _state.copyWith(cluster: cluster);
+    notifyListeners();
+  }
+
+  void updateProfile(String profile) {
+    _state = _state.copyWith(profil: profile);
+    notifyListeners();
+  }
+
+  void setTermsAccepted(bool value) {
+    _termsAccepted = value;
+    notifyListeners();
+  }
+
+  void nextStep() {
+    if (_currentStep < 3) {
+      _currentStep++;
+      notifyListeners();
+    }
+  }
+
+  void previousStep() {
+    if (_currentStep > 0) {
+      _currentStep--;
+      notifyListeners();
+    }
+  }
+
+  void goToStep(int step) {
+    if (step >= 0 && step <= 3) {
+      _currentStep = step;
+      notifyListeners();
+    }
+  }
+
+  bool validateCurrentStep() {
+    switch (_currentStep) {
+      case 0:
+        return _state.isPersonalInfoValid;
+      case 1:
+        return _state.isClusterValid;
+      case 2:
+        return _state.isProfileValid;
+      case 3:
+        return _termsAccepted;
+      default:
+        return false;
+    }
+  }
+
+  bool get isCompletingProfile => _existingUid != null;
+
+  Future<bool> submitRegistration() async {
+    if (!_termsAccepted) return false;
+
+    if (!isCompletingProfile && !_state.isComplete) return false;
+    if (isCompletingProfile &&
+        (_state.cluster == null || _state.profil == null)) {
+      return false;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final currentUser = firebase_auth.FirebaseAuth.instance.currentUser;
+      final uid = _existingUid ?? currentUser?.uid;
+
+      // Si un utilisateur est déjà connecté, on force le mode “complétion”
+      final bool forceComplete = currentUser != null;
+
+      if (currentUser != null || isCompletingProfile || forceComplete) {
+        // ── Mode complétion : PAS de createUserWithEmailAndPassword ──
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          'uid': uid,
+          'prenom': _state.prenom,
+          'nom': _state.nom,
+          'email': _state.email.trim(),
+          'cluster': _state.cluster,
+          'profil': _state.profil,
+        }, SetOptions(merge: true));
+
+        //logger
+
+        if (activityRepositoryInterface != null) {
+          await activityRepositoryInterface!.logActivity(
+            ActivityModel(
+              id: '',
+              userId: uid ?? '',
+              userEmail: _state.email,
+              type: ActivityType.create,
+              entity: 'user',
+              timestamp: DateTime.now(),
+
+              metadata: {
+                'prenom': _state.prenom,
+                'profil': _state.profil,
+                'role': _state.role,
+                'cluster': _state.cluster,
+              },
+            ),
+          );
+        }
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      }
+
+      // ── Mode création classique ──
+      firebase_auth.User? createdUser;
+      try {
+        final userCredential = await firebase_auth.FirebaseAuth.instance
+            .createUserWithEmailAndPassword(
+              email: _state.email.trim(),
+              password: _state.password,
+            );
+        createdUser = userCredential.user;
+        final newUid = createdUser!.uid;
+
+        await FirebaseFirestore.instance.collection('users').doc(newUid).set({
+          'uid': newUid,
+          'prenom': _state.prenom,
+          'nom': _state.nom,
+          'email': _state.email.trim(),
+          'cluster': _state.cluster,
+          'profil': _state.profil,
+          'role': TypeRole.utilisateur.name,
+          'dateInscription': DateTime.now().toIso8601String(),
+        });
+      } catch (e) {
+        if (createdUser != null) {
+          try {
+            await createdUser.delete();
+          } catch (_) {}
+        }
+        rethrow;
+      }
+
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } on firebase_auth.FirebaseAuthException catch (e) {
+      _errorMessage = switch (e.code) {
+        'email-already-in-use' =>
+          'Cet email est déjà utilisé. Connectez-vous ou utilisez un autre email.',
+        'weak-password' => 'Le mot de passe est trop faible.',
+        'invalid-email' => 'Adresse email invalide.',
+        _ => 'Erreur d\'inscription : ${e.message}',
+      };
+    } catch (e) {
+      _errorMessage = 'Une erreur est survenue : $e';
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  void reset() {
+    _state = const RegistrationData();
+    _currentStep = 0;
+    _isLoading = false;
+    _termsAccepted = false;
+    notifyListeners();
+  }
+}
+
+===== lib/features/authentication/pages/login_screen.dart =====
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/authentication/model/role.dart';
+import 'package:datas_collection/features/authentication/pages/forgot_pw_page.dart';
+import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
+import 'package:datas_collection/features/authentication/pages/register_screen.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
+import 'package:datas_collection/core/Widgets/my_text_field.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/core/shared/theme/style.dart';
+
+import 'package:firebase_auth/firebase_auth.dart' as auth;
+
+import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:provider/provider.dart';
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+
+  @override
+  LoginState createState() => LoginState();
+}
+
+class LoginState extends State<LoginScreen> {
+  //Controllers
+  bool _passwordInVisible = true;
+  final _formkey = GlobalKey<FormState>();
+  final _emailEditController = TextEditingController();
+  final _passwordEditController = TextEditingController();
+  final _auth = auth.FirebaseAuth.instance;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              //Icon
+              Container(
+                height: 100,
+                width: 100,
+                decoration: BoxDecoration(
+                  color: primaryColor,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.security,
+                  size: 50,
+                  color: Colors.white,
+                ),
+              ),
+
+              //
+              const SizedBox(height: 15),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.all(8.0),
+                    child: Text(
+                      'Bienvenue !',
+                      style: TextStyle(
+                        fontSize: 30.0,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(left: 8.0),
+                    child: Text(
+                      'Connectez-vous pour continuer ',
+                      style: TextStyle(
+                        fontSize: 23.0,
+                        overflow: TextOverflow.ellipsis,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 30),
+              Form(
+                key: _formkey,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                  child: Column(
+                    children: [
+                      // Email
+                      MyTextfield(
+                        controller: _emailEditController,
+                        icon: Icons.email,
+                        keyboardType: TextInputType.emailAddress,
+                        labelText: 'E-mail',
+                        obscureText: false,
+
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return "Le champ ne doit pas être vide";
+                          }
+                          if (!RegExp(
+                            r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
+                          ).hasMatch(value)) {
+                            return "Adresse e-mail invalide";
+                          }
+                          return null;
+                        },
+                      ),
+
+                      const SizedBox(height: 20.0),
+
+                      // Mot de passe
+                      MyTextfield(
+                        controller: _passwordEditController,
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return "Le champ ne doit pas être vide";
+                          }
+                          return null;
+                        },
+                        suffixIcon: IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _passwordInVisible = !_passwordInVisible;
+                            });
+                          },
+                          icon: Icon(
+                            _passwordInVisible
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                        ),
+                        icon: Icons.lock,
+                        keyboardType: TextInputType.visiblePassword,
+                        labelText: 'Mot de passe',
+                        obscureText: _passwordInVisible,
+                      ),
+
+                      //Mot de passe oublié
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) {
+                                      return ForgotPasswordPage();
+                                    },
+                                  ),
+                                );
+                              },
+                              child: Text(
+                                'Mot de passe oublié ?',
+                                style: TextStyle(
+                                  color: primaryColor,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      // Bouton de connexion
+                      Container(
+                        margin: const EdgeInsets.symmetric(vertical: 10),
+                        width: MediaQuery.of(context).size.width * 0.8,
+                        height: 50,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: ElevatedButton(
+                            onPressed: _isLoading
+                                ? null
+                                : () {
+                                    _signIn(context);
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primaryColor,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 40,
+                                vertical: 15,
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text(
+                                    "Connexion ",
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 15),
+
+                      //Sign in with google
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          InkWell(
+                            onTap: () => signInWithGoogle(),
+                            child: Image.asset(
+                              'assets/images/google.png',
+                              height: 70,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 15),
+
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            'Nouveau membre ? ',
+                            style: TextStyle(fontSize: myFontSize(context, 20)),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) {
+                                    return const RegisterScreen();
+                                  },
+                                ),
+                              );
+                            },
+                            child: Text(
+                              'Inscrivez-vous',
+                              style: TextStyle(
+                                color: primaryColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: myFontSize(context, 20),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Méthode SignIn
+  _signIn(BuildContext context) async {
+    if (_formkey.currentState?.validate() ?? false) {
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        final userCredential = await _auth.signInWithEmailAndPassword(
+          email: _emailEditController.text.trim(),
+          password: _passwordEditController.text.trim(),
+        );
+        final uid = userCredential.user!.uid;
+
+        final doc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .get();
+
+        if (!doc.exists ||
+            doc.data()?['cluster'] == null ||
+            doc.data()?['profil'] == null) {
+          final data = doc.data();
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => RegisterScreen(
+                  initialPrenom: data?['prenom'] ?? '',
+                  initialNom: data?['nom'] ?? '',
+                  initialEmail:
+                      data?['email'] ?? _emailEditController.text.trim(),
+                  startAtStep: 1, // saute directement au cluster
+                  existingUid: uid,
+                ),
+              ),
+            );
+          }
+          return;
+        } else {
+          if (!mounted) return;
+
+          setState(() {
+            _isLoading = false;
+          });
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: Colors.green,
+              content: Text(
+                'Authentification réussie',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          );
+        }
+
+        _emailEditController.clear();
+        _passwordEditController.clear();
+
+        await context.read<UserProvider>().loadUserData();
+
+        if (!mounted) return;
+
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const DashboardScreen()),
+          (route) => false,
+        );
+      } on auth.FirebaseAuthException catch (e) {
+        print("Erreur de connexion: ${e.code} - ${e.message}");
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+
+        String message = 'Erreur de connexion';
+        if (e.code == 'user-not-found') {
+          message = 'Aucun utilisateur trouvé pour cet e-mail.';
+        } else if (e.code == 'wrong-password') {
+          message = 'Mot de passe incorrect.';
+        }
+
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK', style: TextStyle(color: Colors.red)),
+              ),
+            ],
+          ),
+        );
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+      }
+    }
+  }
+
+  //Sign in with google
+  Future<void> signInWithGoogle() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      // 1. Initialisation
+      await GoogleSignIn.instance.initialize(
+        serverClientId:
+            '146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com',
+      );
+
+      // 2. Authentification Google (identité)
+      final googleUser = await GoogleSignIn.instance.authenticate();
+
+      // 3. Autorisation (scopes)
+      final List<String> scopes = ['email', 'profile'];
+      final clientAuth = await googleUser.authorizationClient.authorizeScopes(
+        scopes,
+      );
+
+      // 4. Création de la credential Firebase
+      final credential = auth.GoogleAuthProvider.credential(
+        idToken: googleUser.authentication.idToken,
+        accessToken: clientAuth.accessToken,
+      );
+
+      // 5. Connexion à Firebase Auth
+      final userCredential = await auth.FirebaseAuth.instance
+          .signInWithCredential(credential);
+      final newUser = userCredential.user;
+
+      if (newUser == null) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+        return;
+      }
+
+      // Récupération / création du document utilisateur
+      final docRef = FirebaseFirestore.instance
+          .collection('users')
+          .doc(newUser.uid);
+      final doc = await docRef.get();
+
+      // Extraction des données Google
+      String prenomGoogle = '';
+      String nomGoogle = '';
+      if (newUser.displayName != null && newUser.displayName!.isNotEmpty) {
+        final List<String> nameParts = newUser.displayName!.split(' ');
+        prenomGoogle = nameParts.first;
+        nomGoogle = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
+      }
+      final emailGoogle = newUser.email ?? googleUser.email ?? '';
+
+      // Décision : doit-il s’inscrire / compléter son profil ?
+      final needsRegistration =
+          !doc.exists ||
+          doc.data()?['cluster'] == null ||
+          doc.data()?['profil'] == null;
+
+   
+
+      if (needsRegistration) {
+        // Si le document n’existe pas, on le crée avec les champs de base
+        if (!doc.exists) {
+          await docRef.set({
+            'uid': newUser.uid,
+            'prenom': prenomGoogle,
+            'nom': nomGoogle,
+            'email': emailGoogle,
+            'cluster': null,
+            'profil': null,
+            'role': TypeRole.utilisateur.name,
+            'dateInscription': DateTime.now().toIso8601String(),
+          });
+        }
+
+        if (mounted) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => RegisterScreen(
+                initialPrenom: prenomGoogle,
+                initialNom: nomGoogle,
+                initialEmail: emailGoogle,
+                startAtStep: 1,
+                existingUid: newUser.uid,
+              ),
+            ),
+          );
+        }
+      } else {
+        // Utilisateur déjà complètement inscrit → Dashboard
+        if (mounted) {
+          await context.read<UserProvider>().loadUserData();
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const DashboardScreen()),
+            (route) => false,
+          );
+        }
+      }
+    } catch (e) {
+      print('Erreur de connexion Google: $e');
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Colors.red,
+            content: Text('Échec de la connexion avec Google'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+}
+
+===== lib/features/authentication/pages/forgot_pw_page.dart =====
+import 'package:datas_collection/core/Widgets/my_text_field.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/core/shared/theme/style.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+class ForgotPasswordPage extends StatefulWidget {
+  const ForgotPasswordPage({super.key});
+
+  @override
+  State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
+}
+
+class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
+  final _emailEditController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _emailEditController.dispose();
+    super.dispose();
+  }
+
+  Future<void> passwordReset() async {
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: _emailEditController.text.trim(),
+      );
+
+      // Show success message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Email de réinitialisation envoyé!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        Navigator.pop(context);
+      }
+    } on FirebaseAuthException catch (e) {
+      // Show error message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur: ${e.message.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      print("Erreur de réinitialisation du mot de passe: $e");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Back button
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () {
+                      Navigator.pop(context);
+                    },
+                  ),
+                ),
+                SizedBox(height: 30.0),
+
+                // Text
+                Text(
+                  'Mot de passe oublié ?',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: myFontSize(context, 30),
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+
+                Text(
+                  'Entrez votre adresse e-mail pour réinitialiser votre mot de passe.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: textSecondaryColor,
+                    fontSize: myFontSize(context, 16),
+                  ),
+                ),
+
+                const SizedBox(height: 30.0),
+
+                // Email
+                MyTextfield(
+                  controller: _emailEditController,
+                  icon: Icons.email,
+                  keyboardType: TextInputType.emailAddress,
+                  labelText: 'E-mail',
+                  obscureText: false,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return "Le champ ne doit pas être vide";
+                    }
+                    if (!RegExp(
+                      r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
+                    ).hasMatch(value)) {
+                      return "Adresse e-mail invalide";
+                    }
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 20.0),
+
+                // Reset button
+                TextButton(
+                  style: TextButton.styleFrom(
+                    backgroundColor: primaryColor,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 16.0,
+                      horizontal: 25.0,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          if (_formKey.currentState?.validate() ?? false) {
+                            passwordReset();
+                          }
+                        },
+
+                  child: _isLoading
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Text(
+                          "Reinitialiser le mot de passe",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                            fontSize: myFontSize(context, 18),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+===== lib/features/authentication/pages/register_screen.dart =====
+import 'package:datas_collection/features/authentication/provider/register_provider.dart';
+import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../widgets/personal_info_step.dart';
+import '../widgets/cluster_screen.dart';
+import '../widgets/profile_step.dart';
+import '../widgets/summary_step.dart';
+
+class RegisterScreen extends StatefulWidget {
+  final String? initialPrenom;
+  final String? initialNom;
+  final String? initialEmail;
+  final int startAtStep;
+  final String? existingUid;
+  const RegisterScreen({super.key, this.initialPrenom, this.initialNom, this.initialEmail,  this.startAtStep=0,this.existingUid});
+
+  @override
+  State<RegisterScreen> createState() => _RegisterScreenState();
+}
+
+class _RegisterScreenState extends State<RegisterScreen>
+    with TickerProviderStateMixin {
+  late final PageController _pageController;
+  late AnimationController _progressController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(initialPage: widget.startAtStep);
+    _progressController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _progressController.dispose();
+    super.dispose();
+  }
+
+  void _animateToStep(int step, RegisterProvider provider) {
+    provider.goToStep(step);
+    _pageController.animateToPage(
+      step,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOutCubic,
+    );
+    _progressController.forward(from: 0);
+  }
+
+  Future<void> _handleConfirm(RegisterProvider provider) async {
+    final success = await provider.submitRegistration();
+    if (!mounted) return;
+
+    if (success) {
+      await context.read<UserProvider>().loadUserData(); // ← AJOUT
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const DashboardScreen()),
+        (route) => false,
+      );
+      return;
+    }
+
+
+    if (provider.errorMessage != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red,
+          content: Text(
+            provider.errorMessage!,
+            style: const TextStyle(color: Colors.white),
+          ),
+        ),
+      );
+    }
+  }
+
+
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => RegisterProvider(
+        initialPrenom: widget.initialPrenom,
+        initialNom: widget.initialNom,
+        initialEmail: widget.initialEmail,
+        startAtStep: widget.startAtStep,
+        existingUid: widget.existingUid,
+        
+      ),
+      child: Scaffold(
+        appBar: AppBar(
+          title:  Text(widget.startAtStep==0?'Inscription':'Finalisation du profil'),
+          backgroundColor: primaryColor,
+          foregroundColor: Colors.white,
+        ),
+        body: SafeArea(
+          child: Consumer<RegisterProvider>(
+            builder: (context, provider, child) {
+              void goNext() {
+                provider.nextStep();
+                _pageController.animateToPage(
+                  provider.currentStep,
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeInOutCubic,
+                );
+              }
+
+              void goBack() {
+                provider.previousStep();
+                _pageController.animateToPage(
+                  provider.currentStep,
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeInOutCubic,
+                );
+              }
+
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    child: LinearProgressIndicator(
+                      value: provider.progressValue,
+                      backgroundColor: Colors.grey.shade200,
+                      color: primaryColor,
+                    ),
+                  ),
+                  Expanded(
+                    child: PageView(
+                      controller: _pageController,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        PersonalInfoStep(
+                          firstName: provider.state.prenom,
+                          lastName: provider.state.nom,
+                          email: provider.state.email,
+                          password: provider.state.password,
+                          onSaved:
+                              ({
+                                required String firstName,
+                                required String lastName,
+                                required String email,
+                                required String password,
+                              }) {
+                                provider.updatePersonalInfo(
+                                  firstName: firstName,
+                                  lastName: lastName,
+                                  email: email,
+                                  password: password,
+                                );
+                              },
+                          onNext: goNext,
+                        ),
+                        ClusterScreen(
+                          firstName: provider.state.prenom,
+                          lastName: provider.state.nom,
+                          email: provider.state.email,
+                          password: provider.state.password,
+                          selectedCluster: provider.state.cluster ?? '',
+                          onClusterSelected: provider.updateCluster,
+                          onNext: goNext,
+                          onBack: goBack,
+                        ),
+                        ProfileStep(
+                          selectedProfile: provider.state.profil ?? '',
+                          onProfileSelected: provider.updateProfile,
+                          onNext: goNext,
+                          onBack: goBack,
+                        ),
+                        SummaryStep(
+                          state: provider.state,
+                          termsAccepted: provider.termsAccepted,
+                          isLoading: provider.isLoading,
+                          onTermsChanged: (value) =>
+                              provider.setTermsAccepted(value ?? false),
+                          onConfirm: () => _handleConfirm(provider),
+                          onEditStep1: () => _animateToStep(0, provider),
+                          onEditStep2: () => _animateToStep(1, provider),
+                          onEditStep3: () => _animateToStep(2, provider),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SuccessDialog extends StatelessWidget {
+  const _SuccessDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    Future.delayed(const Duration(seconds: 2), () {
+      if (context.mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Registration completed successfully!'),
+            backgroundColor: successColor,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    });
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
+      child: Container(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TweenAnimationBuilder(
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 500),
+              builder: (context, value, child) {
+                return Transform.scale(
+                  scale: value,
+                  child: Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: successColor.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.check_rounded,
+                      color: successColor,
+                      size: 48,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'Registration Complete!',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: textPrimaryColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Welcome to the community',
+              style: TextStyle(color: textSecondaryColor),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+===== lib/features/authentication/model/registration_data.dart =====
+import 'package:datas_collection/features/authentication/model/role.dart';
+
+class RegistrationData {
+  final String prenom;
+  final String nom;
+  final String email;
+  final String password;
+  final String? cluster;
+  final String? profil;
+  final String? role;
+
+  const RegistrationData({
+    this.prenom = '',
+    this.nom = '',
+    this.email = '',
+    this.password = '',
+    this.cluster,
+    this.profil,
+    this.role,
+  });
+
+  RegistrationData copyWith({
+    String? prenom,
+    String? nom,
+    String? email,
+    String? password,
+    String? cluster,
+    String? profil,
+    String? role,
+  }) => RegistrationData(
+    prenom: prenom ?? this.prenom,
+    nom: nom ?? this.nom,
+    email: email ?? this.email,
+    password: password ?? this.password,
+    cluster: cluster ?? this.cluster,
+    profil: profil ?? this.profil,
+    role: role ?? this.role,
+  );
+
+  bool get isPersonalInfoValid =>
+      prenom.trim().length >= 2 &&
+      nom.trim().isNotEmpty &&
+      email.contains('@') &&
+      password.length >= 6;
+
+  bool get isClusterValid => cluster?.isNotEmpty ?? false;
+
+  bool get isProfileValid => profil?.isNotEmpty ?? false;
+
+  bool get isComplete =>
+      isPersonalInfoValid && isClusterValid && isProfileValid;
+
+  Map<String, dynamic> toFirestore(String uid) => {
+    'uid': uid,
+    'prenom': prenom,
+    'nom': nom,
+    'email': email,
+    'cluster': cluster,
+    'profil': profil,
+    'role': role ?? TypeRole.utilisateur.name,
+    'dateInscription': DateTime.now().toIso8601String(),
+  };
+}
+
+===== lib/features/authentication/model/role.dart =====
+enum TypeRole {
+  utilisateur,
+  editeur,
+  admin,
+}
+===== lib/features/authentication/widgets/profile_step.dart =====
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/features/authentication/controller/registration_controller.dart';
+import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:provider/provider.dart';
+
+const List<String> kProfils = [
+  'Facilitateur de développement',
+  'Agent villageois',
+  'Volontaire Communautaire',
+    'Gestionnaire de projet (LH,BSL)',
+];
+
+class Step3ProfileScreen extends ConsumerStatefulWidget {
+  const Step3ProfileScreen({super.key});
+
+  @override
+  ConsumerState<Step3ProfileScreen> createState() => _Step3ProfileScreenState();
+}
+
+class _Step3ProfileScreenState extends ConsumerState<Step3ProfileScreen> {
+  String? _selectedProfil;
+  bool _submitted = false;
+
+  Future<void> _onCreateAccount() async {
+    setState(() => _submitted = true);
+    if (_selectedProfil == null) return;
+
+    ref
+        .read(registrationControllerProvider.notifier)
+        .updateProfil(_selectedProfil!);
+
+    await ref.read(registrationControllerProvider.notifier).createAccount();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(registrationControllerProvider);
+    // Écouter les changements d'état
+    ref.listen(registrationControllerProvider, (prev, next)async {
+      if (next is AsyncError) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur : ${next.error}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+     if (next is AsyncData && next.value == true) {
+            await context.read<UserProvider>().loadUserData();
+
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const DashboardScreen()),
+      (route) => false,
+    );
+  }
+    });
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Étape 3/3 — Profil')),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Sélectionnez votre profil *',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+
+            // ── RADIO BUTTONS ─────────────────────
+            ...kProfils.map(
+              (profil) => RadioListTile<String>(
+                title: Text(profil),
+                value: profil,
+                groupValue: _selectedProfil,
+                activeColor: Colors.deepPurple,
+                onChanged: (value) => setState(() {
+                  _selectedProfil = value;
+                }),
+              ),
+            ),
+
+            // Afficher erreur si soumis sans sélection
+            if (_submitted && _selectedProfil == null)
+              const Padding(
+                padding: EdgeInsets.only(left: 16),
+                child: Text(
+                  'Veuillez choisir un profil',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ),
+
+            const Spacer(),
+
+            // ── BOUTONS NAVIGATION ────────────────
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: state is AsyncLoading
+                        ? null
+                        : () => Navigator.pop(context),
+                    child: const Text('← Retour'),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: state is AsyncLoading ? null : _onCreateAccount,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.deepPurple,
+                      minimumSize: const Size(double.infinity, 56),
+                    ),
+                    child: state is AsyncLoading
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text(
+                            'Créer le compte ✓',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Widget pour RegisterScreen (PageView + Provider) ─────────────
+
+class ProfileStep extends StatefulWidget {
+  final String selectedProfile;
+  final ValueChanged<String> onProfileSelected;
+  final VoidCallback onNext;
+  final VoidCallback onBack;
+
+  const ProfileStep({
+    super.key,
+    required this.selectedProfile,
+    required this.onProfileSelected,
+    required this.onNext,
+    required this.onBack,
+  });
+
+  @override
+  State<ProfileStep> createState() => _ProfileStepState();
+}
+
+class _ProfileStepState extends State<ProfileStep> {
+  String? _profile;
+  bool _submitted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _profile = widget.selectedProfile.isEmpty ? null : widget.selectedProfile;
+  }
+
+  void _onNext() {
+    setState(() => _submitted = true);
+    if (_profile == null) return;
+    widget.onProfileSelected(_profile!);
+    widget.onNext();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Votre profil',
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 16),
+          ...kProfils.map(
+            (profil) => RadioListTile<String>(
+              title: Text(profil),
+              value: profil,
+              groupValue: _profile,
+              activeColor: primaryColor,
+              onChanged: (v) => setState(() => _profile = v),
+            ),
+          ),
+          if (_submitted && _profile == null)
+            const Text(
+              'Veuillez choisir un profil',
+              style: TextStyle(color: Colors.red),
+            ),
+          const Spacer(),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: widget.onBack,
+                  child: const Text('← Retour'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _onNext,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryColor,
+                  ),
+                  child: const Text(
+                    'Suivant →',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+===== lib/features/authentication/widgets/summary_step.dart =====
+import 'package:datas_collection/features/authentication/model/registration_data.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:flutter/material.dart';
+
+class SummaryStep extends StatelessWidget {
+  final RegistrationData state;
+  final bool termsAccepted;
+  final bool isLoading;
+  final ValueChanged<bool?> onTermsChanged;
+  final VoidCallback onConfirm;
+  final VoidCallback onEditStep1;
+  final VoidCallback onEditStep2;
+  final VoidCallback onEditStep3;
+
+  const SummaryStep({
+    super.key,
+    required this.state,
+    required this.termsAccepted,
+    required this.isLoading,
+    required this.onTermsChanged,
+    required this.onConfirm,
+    required this.onEditStep1,
+    required this.onEditStep2,
+    required this.onEditStep3,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 20),
+          Text(
+            'Vérifiez vos informations',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: textPrimaryColor,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Assurez-vous que tout est correct avant de confirmer',
+            style: TextStyle(color: textSecondaryColor, fontSize: 14),
+          ),
+          const SizedBox(height: 32),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 20,
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                _buildSummaryItem(
+                  icon: Icons.person,
+                  title: 'Informations personnelles',
+                  value: '${state.prenom} ${state.nom}\n${state.email}',
+                  onEdit: onEditStep1,
+                ),
+                const Divider(height: 1),
+                _buildSummaryItem(
+                  icon: Icons.location_on,
+                  title: 'Cluster',
+                  value: (state.cluster?.isEmpty ?? true)
+                      ? 'Non sélectionné'
+                      : state.cluster!,
+                  onEdit: onEditStep2,
+                ),
+                const Divider(height: 1),
+                _buildSummaryItem(
+                  icon: Icons.work,
+                  title: 'Profil',
+                  value: (state.profil?.isEmpty ?? true)
+                      ? 'Non sélectionné'
+                      : state.profil!,
+                  onEdit: onEditStep3,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Checkbox(
+                value: termsAccepted,
+                onChanged: onTermsChanged,
+                activeColor: primaryColor,
+              ),
+              Expanded(
+                child: Text(
+                  'Je confirme que les informations fournies sont correctes ',
+                  style: TextStyle(color: textSecondaryColor),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: isLoading || !termsAccepted ? null : onConfirm,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryColor,
+                minimumSize: const Size(double.infinity, 56),
+              ),
+              child: isLoading
+                  ? const SizedBox(
+                      height: 24,
+                      width: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Confirmer l\'inscription',
+                      style: TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryItem({
+    required IconData icon,
+    required String title,
+    required String value,
+    required VoidCallback onEdit,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: primaryColor),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: primaryColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(value, style: const TextStyle(fontSize: 15)),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onEdit, child: const Text('Modifier')),
+        ],
+      ),
+    );
+  }
+}
+
+===== lib/features/authentication/widgets/cluster_screen.dart =====
+// ── Constants ─────────────────────────────────────
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:flutter/material.dart';
+
+// ── Widget pour RegisterScreen (PageView + Provider) ─────────────
+const List<String> kClusters = [
+  'Kaffrine',
+  'Koungheul',
+  'Kédougou',
+  'Saraya',
+  'Tambacounda',
+  'Kolda',
+  'Oussouye',
+];
+
+class ClusterScreen extends StatefulWidget {
+  final String firstName;
+  final String lastName;
+  final String email;
+  final String password;
+  final String selectedCluster;
+  final ValueChanged<String> onClusterSelected;
+  final VoidCallback onNext;
+  final VoidCallback onBack;
+
+  const ClusterScreen({
+    super.key,
+    required this.firstName,
+    required this.lastName,
+    required this.email,
+    required this.password,
+    required this.selectedCluster,
+    required this.onClusterSelected,
+    required this.onNext,
+    required this.onBack,
+  });
+
+  @override
+  State<ClusterScreen> createState() => _ClusterScreenState();
+}
+
+class _ClusterScreenState extends State<ClusterScreen> {
+  final _formKey = GlobalKey<FormState>();
+  String? _cluster;
+
+  @override
+  void initState() {
+    super.initState();
+    _cluster = widget.selectedCluster.isEmpty ? null : widget.selectedCluster;
+  }
+
+  void _onNext() {
+    if (!_formKey.currentState!.validate()) return;
+    widget.onClusterSelected(_cluster!);
+    widget.onNext();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Sélection du cluster',
+              style: Theme.of(
+                context,
+              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${widget.firstName} ${widget.lastName} · ${widget.email}',
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+            const SizedBox(height: 24),
+            DropdownButtonFormField<String>(
+              initialValue: kClusters.contains(_cluster) ? _cluster : null,
+              decoration: const InputDecoration(
+                labelText: 'Cluster *',
+                prefixIcon: Icon(Icons.location_on),
+                border: OutlineInputBorder(),
+              ),
+              hint: const Text('Choisissez un cluster'),
+              items: kClusters
+                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .toList(),
+              onChanged: (v) => setState(() => _cluster = v),
+              validator: (v) =>
+                  v == null ? 'Veuillez choisir un cluster' : null,
+            ),
+            const Spacer(),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: widget.onBack,
+                    child: const Text('← Retour'),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: _onNext,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                    ),
+                    child: const Text(
+                      'Suivant →',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+===== lib/features/authentication/widgets/personal_info_step.dart =====
+import 'package:datas_collection/core/Widgets/my_text_field.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:flutter/material.dart';
+
+// ── Widget pour RegisterScreen (PageView + Provider) ─────────────
+
+class PersonalInfoStep extends StatefulWidget {
+  final String firstName;
+  final String lastName;
+  final String email;
+  final String password;
+  final void Function({
+    required String firstName,
+    required String lastName,
+    required String email,
+    required String password,
+  })
+  onSaved;
+  final VoidCallback onNext;
+
+  const PersonalInfoStep({
+    super.key,
+    required this.firstName,
+    required this.lastName,
+    required this.email,
+    required this.password,
+    required this.onSaved,
+    required this.onNext,
+  });
+
+  @override
+  State<PersonalInfoStep> createState() => _PersonalInfoStepState();
+}
+
+class _PersonalInfoStepState extends State<PersonalInfoStep> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _firstNameCtrl;
+  late final TextEditingController _lastNameCtrl;
+  late final TextEditingController _emailCtrl;
+  late final TextEditingController _passwordCtrl;
+  late final TextEditingController _confirmPasswordCtrl;
+
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _firstNameCtrl = TextEditingController(text: widget.firstName);
+    _lastNameCtrl = TextEditingController(text: widget.lastName);
+    _emailCtrl = TextEditingController(text: widget.email);
+    _passwordCtrl = TextEditingController(text: widget.password);
+    _confirmPasswordCtrl = TextEditingController(text: widget.password);
+  }
+
+  @override
+  void dispose() {
+    _firstNameCtrl.dispose();
+    _lastNameCtrl.dispose();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    _confirmPasswordCtrl.dispose();
+    super.dispose();
+  }
+
+  String? _validateEmail(String? value) {
+    if (value == null || value.isEmpty) return 'L\'email est obligatoire';
+    if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
+      return 'Entrez un email valide';
+    }
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Le Mot de passe est obligatoire';
+    }
+    if (value.length < 8) {
+      return 'Le mot de passe doit contenir au moins 8 caractères';
+    }
+    return null;
+  }
+
+  String? _validateConfirmPassword(String? value) {
+    if (value != _passwordCtrl.text) {
+      return 'Les mots de passe ne correspondent pas';
+    }
+    return null;
+  }
+
+  void _onNext() {
+    if (!_formKey.currentState!.validate()) return;
+    widget.onSaved(
+      firstName: _firstNameCtrl.text.trim(),
+      lastName: _lastNameCtrl.text.trim(),
+      email: _emailCtrl.text.trim(),
+      password: _passwordCtrl.text,
+    );
+    widget.onNext();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                'Créons votre profil',
+                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Quelques informations pour démarrer.',
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
+              ),
+              const SizedBox(height: 32),
+              Row(
+                children: [
+                  Expanded(
+                    child: MyTextfield(
+                      controller: _firstNameCtrl,
+                      icon: Icons.person_outline,
+                      keyboardType: TextInputType.text,
+                      labelText: 'Prénom',
+                      obscureText: false,
+
+                      validator: (value) => value == null || value.isEmpty
+                          ? 'Le prénom est obligatoire'
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: MyTextfield(
+                      controller: _lastNameCtrl,
+                      icon: Icons.person_outline,
+                      labelText: 'Nom',
+
+                      validator: (value) => value == null || value.isEmpty
+                          ? 'Le nom est obligatoire'
+                          : null,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              MyTextfield(
+                labelText: "E-mail",
+                controller: _emailCtrl,
+                icon: Icons.email_outlined,
+                keyboardType: TextInputType.emailAddress,
+                validator: _validateEmail,
+              ),
+              const SizedBox(height: 20),
+              MyTextfield(
+                controller: _passwordCtrl,
+                obscureText: _obscurePassword,
+                icon: Icons.lock_outline,
+                validator: _validatePassword,
+                labelText: 'Mot de Passe',
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                  ),
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                ),
+              ),
+              const SizedBox(height: 20),
+              MyTextfield(
+                controller: _confirmPasswordCtrl,
+                obscureText: _obscureConfirmPassword,
+                icon: Icons.lock_outline,
+                labelText: 'Confirmer le mot de passe',
+                validator: _validateConfirmPassword,
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscureConfirmPassword
+                        ? Icons.visibility_off
+                        : Icons.visibility,
+                  ),
+                  onPressed: () => setState(
+                    () => _obscureConfirmPassword = !_obscureConfirmPassword,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 32),
+              ElevatedButton(
+                onPressed: _onNext,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 56),
+                  backgroundColor: primaryColor,
+                ),
+                child: const Text(
+                  'Suivant →',
+                  style: TextStyle(color: Colors.white, fontSize: 16),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+===== lib/features/authentication/repository/auth_repository.dart =====
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/authentication/model/registration_data.dart';
+import 'package:datas_collection/features/authentication/model/role.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+// ── Providers Firebase ────────────────────────────
+final firebaseAuthProvider = Provider<FirebaseAuth>(
+  (ref) => FirebaseAuth.instance,
+);
+
+final firestoreProvider = Provider<FirebaseFirestore>(
+  (ref) => FirebaseFirestore.instance,
+);
+
+// ── AuthRepository ────────────────────────────────
+class AuthRepository {
+  AuthRepository(this._auth, this._firestore);
+
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
+
+  // Stream d'état d'authentification
+  Stream<User?> authStateChanges() => _auth.authStateChanges();
+
+  // Créer compte + profil Firestore
+  Future<void> registerWithEmailAndPassword({
+    required String email,
+    required String password,
+    required RegistrationData data,
+  }) async {
+    final current=_auth.currentUser;
+    if(current != null){
+      await completeProfile(uid: current.uid, data: data);
+    }
+    User? createdUser;
+
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      createdUser = credential.user;
+      final uid = createdUser!.uid;
+
+      await _firestore.collection('users').doc(uid).set({
+        'uid': uid,
+        'prenom': data.prenom,
+        'nom': data.nom,
+        'email': email,
+        'cluster': data.cluster,
+        'profil': data.profil,
+        'role': data.role ?? TypeRole.utilisateur.name,
+        'dateInscription': DateTime.now().toIso8601String(),
+      });
+
+      
+    } on FirebaseAuthException catch (e) {
+      throw _handleAuthError(e);
+    } on FirebaseException catch (e) {
+      if (createdUser != null) {
+        try {
+          await createdUser.delete();
+        } catch (_) {}
+      }
+      throw 'Erreur lors de la création du profil : ${e.message}';
+    } catch (e) {
+      if (createdUser != null) {
+        try {
+          await createdUser.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> completeProfile({
+    required String uid,
+    required RegistrationData data,
+  }) async {
+    try {
+      await _firestore.collection('users').doc(uid).set(
+        {
+          'uid': uid,
+          'prenom': data.prenom,
+          'nom': data.nom,
+          'email': data.email,
+          'cluster': data.cluster,
+          'profil': data.profil,
+          'role': data.role ?? TypeRole.utilisateur.name,
+          'dateInscription': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      ); // merge: true pour ne pas écraser d’autres champs si besoin
+    } on FirebaseException catch (e) {
+      throw 'Erreur lors de la mise à jour du profil : ${e.message}';
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> signIn(String email, String password) async {
+    try {
+      await _auth.signInWithEmailAndPassword(email: email, password: password);
+    } on FirebaseAuthException catch (e) {
+      throw _handleAuthError(e);
+    }
+  }
+
+  Future<void> signOut() => _auth.signOut();
+
+  String _handleAuthError(FirebaseAuthException e) {
+    return switch (e.code) {
+      'email-already-in-use' => 'Cet email est déjà utilisé',
+      'weak-password' => 'Mot de passe trop faible',
+      'user-not-found' => 'Aucun compte trouvé',
+      'wrong-password' => 'Mot de passe incorrect',
+      _ => 'Erreur : ${e.message ?? e.code}',
+    };
+  }
+}
+
+// ── Provider AuthRepository ───────────────────────
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return AuthRepository(
+    ref.watch(firebaseAuthProvider), // injection de dépendance
+    ref.watch(firestoreProvider), // injection de dépendance
+  );
+});
+
+===== lib/features/authentication/controller/registration_controller.dart =====
+// ── RegistrationController (AsyncNotifier) ────────
+import 'package:datas_collection/features/authentication/model/registration_data.dart';
+import 'package:datas_collection/features/authentication/repository/auth_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class RegistrationController
+    extends AsyncNotifier<bool> {
+
+  RegistrationData _data = const RegistrationData();
+
+  @override
+  Future<bool> build() async => false;
+
+  // Mise à jour étape 1
+  void updatePersonalInfo({
+    required String prenom,
+    required String nom,
+    required String email,
+    required String password,
+  }) {
+    _data = _data.copyWith(
+        prenom: prenom, nom: nom, email: email, password: password);
+  }
+
+  // Mise à jour étape 2
+  void updateCluster(String cluster) {
+    _data = _data.copyWith(cluster: cluster);
+  }
+
+  // Mise à jour étape 3
+  void updateProfil(String profil) {
+    _data = _data.copyWith(profil: profil);
+  }
+
+  // Création du compte
+  Future<void> createAccount() async {
+    state = const AsyncLoading();  // ← loading
+    
+    state = await AsyncValue.guard(() async {
+      final repository = ref.read(authRepositoryProvider);
+      final current=ref.read(firebaseAuthProvider).currentUser;
+
+      if(current != null){
+        await repository.completeProfile(uid: current.uid, data: _data);
+      }else{
+        await repository.registerWithEmailAndPassword(email: _data.email, password: _data.password, data: _data);
+      }
+      
+      
+      
+      return true;  // succès
+    });
+  }
+}
+
+final registrationControllerProvider =
+    AsyncNotifierProvider<RegistrationController, bool>(
+  () => RegistrationController(),
+);

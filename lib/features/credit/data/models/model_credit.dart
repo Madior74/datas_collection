@@ -11,6 +11,7 @@ class ModelCredit {
   final double montant;
   final double montantRestant;
   final String motif;
+  final int benefice;
   final DateTime createdAt;
 
   ModelCredit({
@@ -23,6 +24,7 @@ class ModelCredit {
     required this.montant,
     required this.montantRestant,
     required this.motif,
+    required this.benefice,
     required this.createdAt,
   });
 
@@ -34,6 +36,7 @@ class ModelCredit {
       'groupeId': groupeId,
       'cycleId': cycleId,
       'montant': montant,
+      'benefice': benefice,
       'montantRestant': montantRestant,
       'statut': statut.name,
       'motif': motif,
@@ -50,6 +53,7 @@ class ModelCredit {
       membreId: _string(map['membreId']),
       statut: StatutCredit.values.byName(_string(map['statut'])),
       montant: map['montant'],
+      benefice: map['benefice'],
       montantRestant: map['montantRestant'],
       motif: _string(map['motif']),
       createdAt: _dateTimeFromValue(map['createdAt']),
@@ -65,6 +69,7 @@ class ModelCredit {
       membreId: map['membreId'],
       cycleId: map['cycleId'],
       montant: _double(map['montant']),
+      benefice: _int(map['benefice']),
       montantRestant: _double(map['montantRestant']),
       motif: map['motif'] ?? '',
       createdAt: _dateTimeFromValue(map['createdAt']),
@@ -91,5 +96,11 @@ class ModelCredit {
     if (value == null) return 0.0;
     if (value is num) return value.toDouble();
     return double.tryParse(value.toString()) ?? 0.0;
+  }
+
+  static int _int(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value.toInt();
+    return int.tryParse(value.toString()) ?? 0;
   }
 }

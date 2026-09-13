@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/core/Widgets/app_empty_states.dart';
 import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:datas_collection/features/user/user_detail.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
 import 'package:datas_collection/core/shared/theme/style.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:provider/provider.dart';
@@ -64,6 +66,13 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
         } else if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
           List<DocumentSnapshot> usersList = snapshot.data!.docs;
 
+          final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+          if (currentUserId != null) {
+            usersList = usersList
+                .where((doc) => doc.id != currentUserId)
+                .toList();
+          }
+
           if (searchQuery.isNotEmpty) {
             usersList = usersList.where((user) {
               final prenom = user['prenom']?.toString().toLowerCase() ?? '';
@@ -88,7 +97,7 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
                   children: [
                     SvgPicture.asset("assets/images/sorry.svg"),
                     Text(
-                      "Aucun Utilisateur Trouvé",
+                      "Aucun Utilisateur ne correspond à la recherce",
                       style: TextStyle(fontStyle: FontStyle.italic),
                     ),
                   ],
@@ -124,7 +133,7 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
                       backgroundColor: primaryColor,
                       child: prenom.isNotEmpty && nom.isNotEmpty
                           ? Text("${prenom[0]}${nom[0]}", style: accronyme)
-                          : const Text("Prenomet Nom inconnue"),
+                          : const Text("Prenom et Nom inconnue"),
                     ),
 
                     trailing: PopupMenuButton(
@@ -182,9 +191,7 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
                                             .collection("users")
                                             .doc(ds.id)
                                             .delete();
-                                        if (mounted) {
-                                          setState(() {});
-                                        }
+
                                         ScaffoldMessenger.of(
                                           context,
                                         ).showSnackBar(
@@ -231,17 +238,7 @@ class _UtilisateurScreenState extends State<UtilisateurScreen> {
             },
           );
         } else {
-          return Center(
-            child: Column(
-              children: [
-                SvgPicture.asset("assets/images/sorry.svg"),
-                Text(
-                  "Aucun Utilisateur Trouvé",
-                  style: TextStyle(fontStyle: FontStyle.italic),
-                ),
-              ],
-            ),
-          );
+          return AppEmptyStates.utilisateurs();
         }
       },
     );

@@ -1,13 +1,16 @@
 import 'package:datas_collection/core/shared/theme/colors.dart';
-import 'package:datas_collection/features/authentication/controller/auth_controller.dart';
+import 'package:datas_collection/features/authentication/controller/registration_controller.dart';
 import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:provider/provider.dart';
 
 const List<String> kProfils = [
   'Facilitateur de développement',
   'Agent villageois',
   'Volontaire Communautaire',
+    'Gestionnaire de projet (LH,BSL)',
 ];
 
 class Step3ProfileScreen extends ConsumerStatefulWidget {
@@ -35,9 +38,8 @@ class _Step3ProfileScreenState extends ConsumerState<Step3ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(registrationControllerProvider);
-
     // Écouter les changements d'état
-    ref.listen(registrationControllerProvider, (prev, next) {
+    ref.listen(registrationControllerProvider, (prev, next)async {
       if (next is AsyncError) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -46,12 +48,15 @@ class _Step3ProfileScreenState extends ConsumerState<Step3ProfileScreen> {
           ),
         );
       }
-      if (next is AsyncData && next.value == true) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const DashboardScreen()),
-          (route) => false,
-        );
-      }
+     if (next is AsyncData && next.value == true) {
+            await context.read<UserProvider>().loadUserData();
+
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const DashboardScreen()),
+      (route) => false,
+    );
+  }
     });
 
     return Scaffold(

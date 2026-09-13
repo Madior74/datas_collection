@@ -38,12 +38,15 @@ class RegistrationController
     
     state = await AsyncValue.guard(() async {
       final repository = ref.read(authRepositoryProvider);
+      final current=ref.read(firebaseAuthProvider).currentUser;
+
+      if(current != null){
+        await repository.completeProfile(uid: current.uid, data: _data);
+      }else{
+        await repository.registerWithEmailAndPassword(email: _data.email, password: _data.password, data: _data);
+      }
       
-      await repository.registerWithEmailAndPassword(
-        email: _data.email,
-        password: _data.password,
-        data: _data,
-      );
+      
       
       return true;  // succès
     });

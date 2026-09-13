@@ -1,3 +1,4 @@
+import 'package:datas_collection/core/Widgets/app_empty_states.dart';
 import 'package:datas_collection/core/Widgets/bottom_navigation.dart';
 import 'package:datas_collection/core/Widgets/build_info_item.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
@@ -190,7 +191,7 @@ class _ReunionByGroupeState extends State<ReunionByGroupe> {
       );
     }
     if (reunionProvider.reunionsByGroupes.isEmpty) {
-      return const Center(child: Text('Aucune réunion trouvée .'));
+      return AppEmptyStates.meetings();
     }
 
     return ListView.builder(

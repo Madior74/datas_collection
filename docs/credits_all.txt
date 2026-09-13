@@ -1,0 +1,1537 @@
+===== lib/features/credit/presentation/provider/credit_provider.dart =====
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/activity/data/models/activity_model.dart';
+import 'package:datas_collection/features/activity/data/models/activity_type.dart';
+import 'package:datas_collection/features/activity/data/repo/activity_repository_interface.dart';
+import 'package:datas_collection/features/credit/data/models/model_credit.dart';
+import 'package:datas_collection/features/credit/data/models/statut_credit.dart';
+import 'package:datas_collection/features/credit/data/repositories/credit_repo_impl.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
+import 'package:flutter/foundation.dart';
+
+class CreditProvider extends ChangeNotifier {
+  final CreditRepoImpl repoImpl;
+  final UserProvider userProvider;
+  List<ModelCredit> _credits = [];
+  List<ModelCredit> _allCredits = [];
+  List<ModelCredit> _creditsByGroupeCycleReunion = [];
+  List<ModelCredit> _creditsByReunion = [];
+  ModelCredit? _creditActuel;
+  bool _isLoading = false;
+  String? _errorMessage;
+  final Map<String, double> _totauxParMembre = {};
+  final Map<String, double> _creditMembreParReunion = {};
+    final ActivityRepositoryInterface? activityRepository;
+
+  CreditProvider({required this.repoImpl, required this.userProvider, this.activityRepository,});
+
+  List<ModelCredit> get credits => _credits;
+  List<ModelCredit> get allCredits => _allCredits;
+  List<ModelCredit> get creditsByGroupeCycleReunion =>
+      _creditsByGroupeCycleReunion;
+  List<ModelCredit> get creditsByReunion => _creditsByReunion;
+  ModelCredit? get creditActuel => _creditActuel;
+  double get totalCreditsAccordes =>
+      _allCredits.fold(0.0, (total, c) => total + c.montant);
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+  Map<String, double> get totauxParMembre => _totauxParMembre;
+  Map<String, double> get creditMembreParReunion => _creditMembreParReunion;
+
+  double getCreditTotalByMembre(String membreId) =>
+      _totauxParMembre[membreId] ?? 0.0;
+
+  Future<bool> createCredit({
+    required String groupeId,
+    required String cycleId,
+    required String reunionId,
+    required String membreId,
+    required double montant,
+    required int benefice,
+    required String motif,
+    required StatutCredit statutCredit,
+    required double montantRestant,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final credit = ModelCredit(
+        groupeId: groupeId,
+        reunionId: reunionId,
+        membreId: membreId,
+        montant: montant,
+        benefice: benefice,
+        montantRestant: montantRestant,
+        motif: motif,
+        statut: statutCredit,
+        createdAt: DateTime.now(),
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        cycleId: cycleId,
+      );
+      await repoImpl.createCredit(groupeId, cycleId, reunionId, credit);
+      _credits.add(credit);
+      //logger l'activité
+      if(activityRepository!= null){
+        await activityRepository!.logActivity(ActivityModel(id: '', 
+        userId: userProvider.userData?['id']?? '',
+         userEmail: userProvider.userEmail, type: ActivityType.create, entity: 'credit', metadata: {
+          'montant':credit.montant,
+          'benefice':credit.benefice,
+          'status':credit.statut
+
+          
+        },timestamp: DateTime.now()));
+      }
+
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  //Crediy by groupe , cycle and reunion
+  Future<void> loadCreditByGroupeCycleReunion(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  ) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      _creditsByGroupeCycleReunion = await repoImpl
+          .getCreditsByGroupeCycleReunion(groupeId, cycleId, reunionId);
+      notifyListeners();
+    } catch (e) {
+     
+      _setError(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  double getTotalCreditForReunion(String reunionId) {
+    return _creditsByReunion
+        .where((credit) => credit.reunionId == reunionId)
+        .fold(0.0, (total, credit) => total + credit.montant);
+  }
+
+  Future<void> loadCreditsByGroupe(
+    String groupeId,
+    String cycleId,
+    List<String> reunionIds,
+  ) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      _credits = await repoImpl.getCreditsByGroupe(
+        groupeId,
+        cycleId,
+        reunionIds.first,
+      );
+      notifyListeners();
+    } catch (e) {
+      _setError(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<void> loadCreditTotalsByMembre(
+    String groupeId,
+    String cycleId,
+    List<String> membreIds,
+  ) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      for (final membreId in membreIds) {
+    
+
+        final credits = await repoImpl.getCreditsByMembre(
+          groupeId,
+          cycleId,
+          membreId,
+        );
+
+        final total = credits.fold(0.0, (sum, credit) => sum + credit.montant);
+        _totauxParMembre[membreId] = total;
+      }
+
+      notifyListeners();
+    } catch (e) {
+      _setError(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<void> loadCreditTotalsByGroupe(
+    String groupeId,
+    String cycleId,
+    List<String> reunionIds,
+  ) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      final allCredits = <ModelCredit>[];
+      for (final reunionId in reunionIds) {
+        final credits = await repoImpl.getCreditsByGroupe(
+          groupeId,
+          cycleId,
+          reunionId,
+        );
+        allCredits.addAll(credits);
+      }
+      _credits = allCredits;
+      notifyListeners();
+    } catch (e) {
+      _setError(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  //recuperation des credit de chaque mambre pour chaque reunion
+  Future<void> getMontantCreditByMembreByReunion(
+    String groupeId,
+    String cycleId,
+    String membreId,
+  ) async {
+    _setLoading(true);
+    _clearError();
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collectionGroup('credits')
+          .where('groupeId', isEqualTo: groupeId)
+          .where('cycleId', isEqualTo: cycleId)
+          .where('membreId', isEqualTo: membreId)
+          .get();
+
+      final credits = snapshot.docs
+          .map((e) => ModelCredit.fromMap(e.data()))
+          .toList();
+      //Remplisage du map
+      _creditMembreParReunion.clear();
+      for (final credit in credits) {
+        _creditMembreParReunion[credit.reunionId.toString()] = credit.montant;
+      }
+      notifyListeners();
+    } catch (e) {
+      _setError(e.toString());
+    }
+  }
+
+  // get credit by id
+  Future<void> getCreditById(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    String creditId,
+  ) async {
+    _setLoading(true);
+    _clearError();
+    try {
+      _creditActuel = await repoImpl.getCreditById(
+        groupeId,
+        cycleId,
+        reunionId,
+        creditId,
+      );
+    } catch (e) {
+      _setError(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  //get credit by only the reunion id
+  Future<void> loadCreditsByOnlyReunion(String reunionId) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      _creditsByReunion = await repoImpl.getCreditsByOnlyReunion(reunionId);
+      notifyListeners();
+    } catch (e) {
+      print("Erreur loadCreditsByOnlyReunion :$e");
+      _setError(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  //update credit
+  Future<void> updateCredit(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    String creditId,
+    double montantRestant,
+    StatutCredit statut,
+  ) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      await repoImpl.updateMontantRestantEtStatut(
+        groupeId,
+        cycleId,
+        reunionId,
+        creditId,
+        montantRestant,
+        statut,
+      );
+    } catch (e) {
+      _setError(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  // Charger tous les crédits (selon le rôle) pour le tableau de bord
+  Future<void> loadAllCredits() async {
+    Query<Map<String, dynamic>> reunionsQuery = FirebaseFirestore.instance
+        .collectionGroup('reunions');
+    final isAdmin = userProvider.isAdmin;
+    final isEditeur = userProvider.isEditeur;
+    final userCluster = userProvider.userCluster;
+    final userEmail = userProvider.userEmail;
+ 
+    try {
+      if (!isAdmin) {
+        if (isEditeur && userCluster.isNotEmpty) {
+          reunionsQuery = reunionsQuery.where(
+            'userCluster',
+            isEqualTo: userCluster,
+          );
+        } else if (userEmail.isNotEmpty) {
+          reunionsQuery = reunionsQuery.where(
+            'userEmail',
+            isEqualTo: userEmail,
+          );
+        }
+      }
+
+      final reunionSnap = await reunionsQuery.get();
+      final reunionIds = reunionSnap.docs.map((d) => d.id).toList();
+      final List<ModelCredit> all = [];
+
+      for (final reunionDoc in reunionSnap.docs) {
+        final reunionDocRef = reunionDoc.reference;
+        final creditsSnap = await reunionDocRef.collection('credits').get();
+
+        all.addAll(
+          creditsSnap.docs.map((doc) {
+            final data = doc.data();
+            data['id'] = doc.id;
+            return ModelCredit.fromMap(data);
+          }),
+        );
+      }
+
+      _allCredits = all;
+      notifyListeners();
+    } catch (e) {
+      print("loadAllCredits error:${e.toString()}");
+      _setError('Erreur lors de la  recupération des credits: $e');
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  void _setLoading(bool loading) {
+    _isLoading = loading;
+    notifyListeners();
+  }
+
+  void _setError(String message) {
+    _errorMessage = message;
+    notifyListeners();
+  }
+
+  void _clearError() {
+    _errorMessage = null;
+  }
+
+  void clearTotals() {
+    _totauxParMembre.clear();
+    notifyListeners();
+  }
+}
+
+===== lib/features/credit/presentation/pages/gestion_credit_page.dart =====
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/features/credit/data/models/model_credit.dart';
+import 'package:datas_collection/features/credit/presentation/pages/ajout_credit_page.dart';
+import 'package:datas_collection/features/credit/presentation/provider/credit_provider.dart';
+import 'package:datas_collection/features/credit/presentation/widgets/credit_card.dart';
+import 'package:datas_collection/features/presence/data/models/presence_model.dart';
+import 'package:datas_collection/features/presence/presentation/provider/presence_provider.dart';
+import 'package:datas_collection/features/remboursement/presentation/pages/remboursement_by_credit_page.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+class GestionCreditPage extends StatefulWidget {
+  final String groupeId;
+  final String cycleId;
+  final String reunionId;
+  final List<PresenceModel> membresPresents;
+
+  const GestionCreditPage({
+    super.key,
+    required this.groupeId,
+    required this.cycleId,
+    required this.reunionId,
+    required this.membresPresents,
+  });
+
+  @override
+  State<GestionCreditPage> createState() => _GestionCreditPageState();
+}
+
+class _GestionCreditPageState extends State<GestionCreditPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadData());
+  }
+
+  Future<void> _loadData() async {
+    final creditProvider = context.read<CreditProvider>();
+
+    await creditProvider.loadCreditByGroupeCycleReunion(
+      widget.groupeId,
+      widget.cycleId,
+      widget.reunionId,
+    );
+    if (!mounted) return;
+
+    final presenceProvider = context.read<PresenceProvider>();
+    presenceProvider.loadPresencesForReunion(widget.reunionId);
+  }
+
+  Future<void> _openAjoutCredit() async {
+    final added = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AjoutCreditPage(
+          groupeId: widget.groupeId,
+          cycleId: widget.cycleId,
+          reunionId: widget.reunionId,
+          membresPresents: widget.membresPresents,
+        ),
+      ),
+    );
+
+    if (added == true && mounted) {
+      await _loadData();
+    }
+  }
+
+  String _membreLabel(String membreId) {
+    for (final membre in widget.membresPresents) {
+      if (membre.membreId == membreId) {
+        return '${membre.prenomMembre} ${membre.nomMembre}';
+      }
+    }
+    return 'Membre $membreId';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            onPressed: () => _loadData(),
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            tooltip: 'Actualiser',
+          ),
+          const SizedBox(width: 8),
+        ],
+        title: const Text('Gestion des crédits'),
+        backgroundColor: primaryColor,
+        foregroundColor: Colors.white,
+      ),
+      body: Consumer<CreditProvider>(
+        builder: (context, provider, _) {
+          if (provider.isLoading &&
+              provider.creditsByGroupeCycleReunion.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (provider.creditsByGroupeCycleReunion.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.credit_card_outlined,
+                      size: 56,
+                      color: Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Aucun crédit enregistré',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Appuyez sur + pour ajouter les crédits de cette réunion.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: textSecondaryColor),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: provider.creditsByGroupeCycleReunion.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final credit = provider.creditsByGroupeCycleReunion[index];
+              final prenomMembre = _membreLabel(credit.membreId);
+
+              return CreditCard(
+                membre: prenomMembre,
+                credit: credit,
+                onTap: () =>
+                    _navigateToRemboursement(context, credit, prenomMembre),
+              );
+            },
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _openAjoutCredit,
+        backgroundColor: primaryColor,
+        child: const Icon(Icons.add, color: Colors.white),
+      ),
+    );
+  }
+
+  void _navigateToRemboursement(
+    BuildContext context,
+    ModelCredit credit,
+    String prenomMembre,
+  ) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => GestionRemboursementPage(
+          groupeId: widget.groupeId,
+          cycleId: widget.cycleId,
+          credit: credit,
+          reunionId: widget.reunionId,
+          membreLabel: prenomMembre,
+        ),
+      ),
+    );
+  }
+}
+
+===== lib/features/credit/presentation/pages/ajout_credit_page.dart =====
+import 'package:datas_collection/core/Widgets/my_button.dart';
+import 'package:datas_collection/core/Widgets/my_text_field.dart';
+import 'package:datas_collection/core/Widgets/section_card.dart';
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/features/credit/data/models/statut_credit.dart';
+import 'package:datas_collection/features/credit/presentation/provider/credit_provider.dart';
+import 'package:datas_collection/features/epargne/presentation/provider/epargne_provider.dart';
+import 'package:datas_collection/features/presence/data/models/presence_model.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+const _creditColor = Color(0xFF6366F1);
+
+class AjoutCreditPage extends StatefulWidget {
+  final String groupeId;
+  final String cycleId;
+  final String reunionId;
+  final List<PresenceModel> membresPresents;
+
+  const AjoutCreditPage({
+    super.key,
+    required this.groupeId,
+    required this.cycleId,
+    required this.reunionId,
+    required this.membresPresents,
+  });
+
+  @override
+  State<AjoutCreditPage> createState() => _AjoutCreditPageState();
+}
+
+class _AjoutCreditPageState extends State<AjoutCreditPage> {
+  final _formKey = GlobalKey<FormState>();
+  final Map<String, TextEditingController> _montantControllers = {};
+  final Map<String, TextEditingController> _beneficeControllers = {};
+  final Map<String, TextEditingController> _motifControllers = {};
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final membre in widget.membresPresents) {
+      _montantControllers[membre.membreId] = TextEditingController();
+      _motifControllers[membre.membreId] = TextEditingController();
+      _beneficeControllers[membre.membreId] = TextEditingController();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _montantControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _motifControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _beneficeControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final creditProvider = context.read<CreditProvider>();
+    final epargneProvider = context.read<EpargneProvider>();
+
+    final entries =
+        <({String membreId, double montant, int benefice, String motif})>[];
+
+    for (final membre in widget.membresPresents) {
+      final totalEpargne = epargneProvider.getEpargneTotalByMembre(
+        membre.membreId,
+      );
+      final totalCredit = creditProvider.getCreditTotalByMembre(
+        membre.membreId,
+      );
+      final limitEpargne = totalEpargne * 3;
+
+      final montant = double.tryParse(
+        _montantControllers[membre.membreId]!.text.trim(),
+      );
+
+      final benefice = int.tryParse(
+        _beneficeControllers[membre.membreId]!.text.trim(),
+      );
+
+      if (montant != null && montant > 0 && benefice!=null && benefice >0) {
+        if (montant >= limitEpargne) {}
+
+        if (totalCredit >= limitEpargne) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                "Désolé la limite de crédit est atteinte pour le membre ${membre.prenomMembre}  ${membre.nomMembre}",
+              ),
+            ),
+          );
+
+          return;
+        }
+
+        if ((totalCredit + montant) > limitEpargne) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                "Veuillez réduire le montant la limite de crédit est atteinte pour le membre ${membre.prenomMembre}  ${membre.nomMembre}",
+              ),
+            ),
+          );
+
+          return;
+        }
+
+        entries.add((
+          benefice: benefice,
+          membreId: membre.membreId,
+          montant: montant,
+          motif: _motifControllers[membre.membreId]!.text.trim(),
+        ));
+      }
+    }
+
+    if (entries.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Veuillez saisir au moins un montant.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    var savedCount = 0;
+    for (final entry in entries) {
+      final success = await creditProvider.createCredit(
+        montantRestant: entry.montant,
+        statutCredit: StatutCredit.enCours,
+        cycleId: widget.cycleId,
+        groupeId: widget.groupeId,
+        membreId: entry.membreId,
+        benefice: entry.benefice,
+        montant: entry.montant,
+        motif: entry.motif,
+        reunionId: widget.reunionId,
+      );
+      if (!mounted) return;
+      if (success) {
+        savedCount++;
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              creditProvider.errorMessage ??
+                  'Erreur lors de l\'enregistrement.',
+            ),
+            backgroundColor: const Color(0xFFEF4444),
+          ),
+        );
+        setState(() => _isSubmitting = false);
+        return;
+      }
+    }
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          savedCount == 1
+              ? 'Crédit enregistré avec succès.'
+              : '$savedCount crédits enregistrés avec succès.',
+        ),
+        backgroundColor: const Color(0xFF10B981),
+      ),
+    );
+    Navigator.pop(context, true);
+
+    await creditProvider.loadCreditByGroupeCycleReunion(
+      widget.groupeId,
+      widget.cycleId,
+      widget.reunionId,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.membresPresents.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Nouveau crédit'),
+          backgroundColor: primaryColor,
+          foregroundColor: Colors.white,
+        ),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Aucun membre présent pour enregistrer un crédit.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Nouveau crédit'),
+        backgroundColor: primaryColor,
+        foregroundColor: Colors.white,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            children: [
+              SectionCard(
+                icon: Icons.credit_card_outlined,
+                title: 'Crédits des membres présents',
+                color: _creditColor,
+                children: [
+                  Text(
+                    'Saisissez le montant et le motif du prêt pour chaque membre.',
+                    style: TextStyle(color: textSecondaryColor, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  ...widget.membresPresents.map((membre) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${membre.prenomMembre} ${membre.nomMembre}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          MyTextfield(
+                            controller: _montantControllers[membre.membreId],
+                            labelText: 'Montant (FCFA)',
+                            icon: Icons.attach_money,
+                            keyboardType: TextInputType.number,
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) {
+                                return null;
+                              }
+                              final montant = double.tryParse(value.trim());
+                              if (montant == null || montant <= 0) {
+                                return 'Montant invalide';
+                              }
+                              return null;
+                            },
+                          ),
+
+                          SizedBox(height: 8,),
+                          MyTextfield(
+                            controller: _montantControllers[membre.membreId],
+                            labelText: 'Bénéfice (FCFA)',
+                            icon: Icons.trending_up,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: false,
+                            ),
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) {
+                                return null;
+                              }
+                              final montant = double.tryParse(value.trim());
+                              if (montant == null || montant <= 0) {
+                                return 'Montant invalide';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          MyTextfield(
+                            controller: _motifControllers[membre.membreId],
+                            labelText: 'Motif du prêt',
+                            icon: Icons.description,
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ),
+              const SizedBox(height: 24),
+              MyButton(
+                text: _isSubmitting ? 'Enregistrement...' : 'Enregistrer',
+                onPressed: _isSubmitting ? null : _submit,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+===== lib/features/credit/presentation/widgets/credit_card.dart =====
+import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/features/credit/data/models/model_credit.dart';
+import 'package:datas_collection/features/credit/data/models/statut_credit.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart'; // Pour formater la date et les montants
+import 'package:flutter/material.dart';
+
+class CreditCard extends StatelessWidget {
+  final ModelCredit credit;
+  final VoidCallback? onTap;
+  final String? membre;
+
+  const CreditCard({super.key, required this.credit, this.onTap, this.membre});
+
+  Color _statusColor(StatutCredit statut) {
+    switch (statut) {
+      case StatutCredit.enCours:
+        return const Color(0xFF10B981); // green
+
+      case StatutCredit.solde:
+        return const Color(0xFF6B7280); // gray
+      case StatutCredit.annule:
+      default:
+        return const Color(0xFFF59E0B); // amber
+    }
+  }
+
+  String _statusLabel(StatutCredit statut) {
+    switch (statut) {
+      case StatutCredit.enCours:
+        return "En Cours";
+
+      case StatutCredit.solde:
+        return "Remboursé";
+      case StatutCredit.annule:
+      default:
+        return "En cours";
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final statusColor = _statusColor(credit.statut);
+    final dateFormatted = DateFormat('dd MMM yyyy').format(credit.createdAt);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Card(
+          elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Color(0xFFE5E7EB)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header: ID + Statut
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      " $membre",
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF111827),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        _statusLabel(credit.statut),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: statusColor,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                // Montant / Restant
+                Row(
+                  children: [
+                    Expanded(
+                      child: _InfoStat(
+                        title: "Montant",
+                        value: "${credit.montant.toStringAsFixed(2)}",
+                        gradient: LinearGradient(
+                          colors: const [Color(0xFF6366F1), Color(0xFF4F46E5)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _InfoStat(
+                        title: "Restant",
+                        value: "${credit.montantRestant.toStringAsFixed(2)}",
+                        gradient: LinearGradient(
+                          colors: const [Color(0xFF10B981), Color(0xFF059669)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+                Text(
+                  "Crédit du $dateFormatted",
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+
+                // Motif
+                if (credit.motif.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    "Motif",
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF6B7280),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    credit.motif,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Color(0xFF1F2937),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 12),
+
+                // // Footer: Date
+                // Row(
+                //   children: [
+                //     const Icon(
+                //       Icons.calendar_today_outlined,
+                //       size: 16,
+                //       color: Color(0xFF6B7280),
+                //     ),
+                //     const SizedBox(width: 8),
+                //     Text(
+                //       "Ajouté: ${credit.createdAt.toLocal().toString().split(' ').first}",
+                //       style: const TextStyle(
+                //         fontSize: 12,
+                //         color: Color(0xFF6B7280),
+                //         fontWeight: FontWeight.w600,
+                //       ),
+                //     ),
+                //   ],
+                // ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoStat extends StatelessWidget {
+  final String title;
+  final String value;
+  final Gradient gradient;
+
+  const _InfoStat({
+    required this.title,
+    required this.value,
+    required this.gradient,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.white70,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 18,
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+===== lib/features/credit/data/models/model_credit.dart =====
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/credit/data/models/statut_credit.dart';
+
+class ModelCredit {
+  final String id;
+  final String reunionId;
+  final String cycleId;
+  final String membreId;
+  final String groupeId;
+  final StatutCredit statut;
+  final double montant;
+  final double montantRestant;
+  final String motif;
+  final int benefice;
+  final DateTime createdAt;
+
+  ModelCredit({
+    required this.id,
+    required this.reunionId,
+    required this.membreId,
+    required this.groupeId,
+    required this.cycleId,
+    required this.statut,
+    required this.montant,
+    required this.montantRestant,
+    required this.motif,
+    required this.benefice,
+    required this.createdAt,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'reunionId': reunionId,
+      'membreId': membreId,
+      'groupeId': groupeId,
+      'cycleId': cycleId,
+      'montant': montant,
+      'benefice': benefice,
+      'montantRestant': montantRestant,
+      'statut': statut.name,
+      'motif': motif,
+      'createdAt': createdAt.toIso8601String(),
+    };
+  }
+
+  factory ModelCredit.FromFirestore(Map<String, dynamic> map, {String? id}) {
+    return ModelCredit(
+      id: id ?? _string(map['id']),
+      reunionId: _string(map['reunionId']),
+      cycleId: _string(map['cycleId']),
+      groupeId: _string(map['groupeId']),
+      membreId: _string(map['membreId']),
+      statut: StatutCredit.values.byName(_string(map['statut'])),
+      montant: map['montant'],
+      benefice: map['benefice'],
+      montantRestant: map['montantRestant'],
+      motif: _string(map['motif']),
+      createdAt: _dateTimeFromValue(map['createdAt']),
+    );
+  }
+
+  factory ModelCredit.fromMap(Map<String, dynamic> map) {
+    return ModelCredit(
+      id: map['id'],
+      reunionId: map['reunionId'],
+      groupeId: map['groupeId'],
+      statut: StatutCredit.values.byName(map['statut']),
+      membreId: map['membreId'],
+      cycleId: map['cycleId'],
+      montant: _double(map['montant']),
+      benefice: _int(map['benefice']),
+      montantRestant: _double(map['montantRestant']),
+      motif: map['motif'] ?? '',
+      createdAt: _dateTimeFromValue(map['createdAt']),
+    );
+  }
+
+  static DateTime _dateTimeFromValue(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return DateTime.parse(_string(value));
+  }
+
+  static String _string(dynamic value, {String fallback = ''}) {
+    if (value == null) return fallback;
+    return value.toString();
+  }
+
+  @override
+  String toString() {
+    return 'ModelCredit(id: $id, reunionId: $reunionId, cycleId: $cycleId, groupeId: $groupeId, membreId: $membreId, montant: $montant, motif: $motif, createdAt: $createdAt)';
+  }
+
+  static double _double(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString()) ?? 0.0;
+  }
+
+  static int _int(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value.toInt();
+    return int.tryParse(value.toString()) ?? 0;
+  }
+}
+
+===== lib/features/credit/data/models/statut_credit.dart =====
+enum StatutCredit { enCours, solde, annule }
+
+extension StatutCreditX on StatutCredit {
+  String get label {
+    switch (this) {
+      case StatutCredit.enCours:
+        return 'En cours';
+      case StatutCredit.solde:
+        return 'Soldé';
+      case StatutCredit.annule:
+        return 'Annulé';
+    }
+  }
+
+  String get name => toString().split('.').last;
+
+  static StatutCredit fromString(String value) {
+    return StatutCredit.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => StatutCredit.enCours,
+    );
+  }
+}
+
+===== lib/features/credit/data/datasources/credit_firestore_datasource.dart =====
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class CreditFirestoreDatasource {
+  final FirebaseFirestore firebaseFirestore;
+
+  CreditFirestoreDatasource({required this.firebaseFirestore});
+
+  CollectionReference<Map<String, dynamic>> creditsRef(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  ) {
+    return firebaseFirestore
+        .collection('groupes')
+        .doc(groupeId)
+        .collection('cycles')
+        .doc(cycleId)
+        .collection('reunions')
+        .doc(reunionId)
+        .collection('credits');
+  }
+}
+
+===== lib/features/credit/data/datasources/credit_remote_datasource.dart =====
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/credit/data/datasources/credit_firestore_datasource.dart';
+import 'package:datas_collection/features/credit/data/models/model_credit.dart';
+import 'package:datas_collection/features/credit/data/models/statut_credit.dart';
+
+class CreditRemoteDatasource {
+  final CreditFirestoreDatasource datasource;
+  final FirebaseFirestore firestore;
+
+  CreditRemoteDatasource({required this.datasource, required this.firestore});
+
+  Future<void> createCredit(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    ModelCredit credit,
+  ) async {
+    await datasource
+        .creditsRef(groupeId, cycleId, reunionId)
+        .doc(credit.id)
+        .set(credit.toMap());
+  }
+
+  Future<void> deleteAllCredits(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  ) async {
+    try {
+      final snapshots = await datasource
+          .creditsRef(groupeId, cycleId, reunionId)
+          .get();
+      final batch = firestore.batch();
+      for (final doc in snapshots.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    } catch (e) {
+      print("Erreur lors de la suppression des crédits: $e");
+    }
+  }
+
+  Future<List<ModelCredit>> getCreditsByGroupeCycleReunion(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  ) async {
+    try {
+      final snapshots = await datasource
+          .creditsRef(groupeId, cycleId, reunionId)
+          .get();
+      return Future.value(
+        snapshots.docs.map((doc) => ModelCredit.fromMap(doc.data())).toList(),
+      );
+    } catch (e) {
+      print("loadCreditByGroupeCycleReunion Erreur $e");
+      rethrow;
+    }
+  }
+
+  Future<List<ModelCredit>> getCreditsByMembre(
+    String groupeId,
+    String cycleId,
+    String membreId,
+  ) async {
+    final snapshots = await firestore
+        .collectionGroup('credits')
+        .where('groupeId', isEqualTo: groupeId)
+        .where('cycleId', isEqualTo: cycleId)
+        .where('membreId', isEqualTo: membreId)
+        .get();
+    return Future.value(
+      snapshots.docs.map((doc) => ModelCredit.fromMap(doc.data())).toList(),
+    );
+  }
+
+  //credit By id
+  Future<dynamic> getCreditById(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    String creditId,
+  ) async {
+    return datasource
+        .creditsRef(groupeId, cycleId, reunionId)
+        .doc(creditId)
+        .get();
+  }
+
+  Future<void> updateMontantRestantEtStatut(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    String creditId,
+    double montantRestant,
+    StatutCredit statut,
+  ) async {
+    await datasource
+        .creditsRef(groupeId, cycleId, reunionId)
+        .doc(creditId)
+        .update({"montantRestant": montantRestant, "statut": statut.name});
+  }
+
+  //get credit by only reunion
+  Future<List<ModelCredit>> getCreditsByOnlyReunion(String reunionId) async {
+    final snapshots = await firestore
+        .collectionGroup('credits')
+        .where('reunionId', isEqualTo: reunionId)
+        .get();
+    return Future.value(
+      snapshots.docs.map((doc) => ModelCredit.fromMap(doc.data())).toList(),
+    );
+  }
+}
+
+===== lib/features/credit/data/repositories/credit_repo_interface.dart =====
+import 'package:datas_collection/features/credit/data/models/model_credit.dart';
+import 'package:datas_collection/features/credit/data/models/statut_credit.dart';
+
+abstract class CreditRepoInterface {
+  Future<void> createCredit(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    ModelCredit credit,
+  );
+  Future<List<ModelCredit>> getCreditsByGroupeCycleReunion(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  );
+  Future<List<ModelCredit>> getCreditByMembre(
+    String reunionId,
+    String membreId,
+  );
+  Future<void> updateMontantRestantEtStatut(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    String creditId,
+    double montantRestant,
+    StatutCredit statut,
+  );
+  Future<void> deleteCredit(String creditId);
+  Future<void> deleteAllCredits(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  );
+
+  Future<List<ModelCredit>> getCreditsByOnlyReunion(String reunionId);
+  // Future<List<ModelCredit>> getAllCredits({String? cluster, String? email});
+}
+
+===== lib/features/credit/data/repositories/credit_repo_impl.dart =====
+import 'package:datas_collection/features/credit/data/datasources/credit_remote_datasource.dart';
+import 'package:datas_collection/features/credit/data/models/model_credit.dart';
+import 'package:datas_collection/features/credit/data/models/statut_credit.dart';
+import 'package:datas_collection/features/credit/data/repositories/credit_repo_interface.dart';
+
+class CreditRepoImpl implements CreditRepoInterface {
+  final CreditRemoteDatasource remoteDatasource;
+
+  CreditRepoImpl({required this.remoteDatasource});
+
+  @override
+  Future<void> deleteCredit(String creditId) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> deleteAllCredits(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  ) async {
+    await remoteDatasource.deleteAllCredits(groupeId, cycleId, reunionId);
+  }
+
+  @override
+  Future<List<ModelCredit>> getCreditByMembre(
+    String reunionId,
+    String membreId,
+  ) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<List<ModelCredit>> getCreditsByGroupeCycleReunion(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  ) async {
+    return await remoteDatasource.getCreditsByGroupeCycleReunion(
+      groupeId,
+      cycleId,
+      reunionId,
+    );
+  }
+
+  @override
+  Future<void> createCredit(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    ModelCredit credit,
+  ) async {
+    await remoteDatasource.createCredit(groupeId, cycleId, reunionId, credit);
+  }
+
+  Future<List<ModelCredit>> getCreditsByGroupe(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+  ) async {
+    return await remoteDatasource.getCreditsByGroupeCycleReunion(
+      groupeId,
+      cycleId,
+      reunionId,
+    );
+  }
+
+  Future<List<ModelCredit>> getCreditsByMembre(
+    String groupeId,
+    String cycleId,
+    String membreId,
+  ) async {
+    return await remoteDatasource.getCreditsByMembre(
+      groupeId,
+      cycleId,
+      membreId,
+    );
+  }
+
+  Future<ModelCredit?> getCreditById(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    String creditId,
+  ) async {
+    final doc = await remoteDatasource.getCreditById(
+      groupeId,
+      cycleId,
+      reunionId,
+      creditId,
+    );
+
+    if (!doc.exists) return null;
+    return ModelCredit.fromMap(doc.data()!);
+  }
+
+  @override
+  Future<void> updateMontantRestantEtStatut(
+    String groupeId,
+    String cycleId,
+    String reunionId,
+    String creditId,
+    double montantRestant,
+    StatutCredit statut,
+  ) async {
+    await remoteDatasource.updateMontantRestantEtStatut(
+      groupeId,
+      cycleId,
+      reunionId,
+      creditId,
+      montantRestant,
+      statut,
+    );
+  }
+
+  @override
+  Future<List<ModelCredit>> getCreditsByOnlyReunion(String reunionId) async {
+    return await remoteDatasource.getCreditsByOnlyReunion(reunionId);
+  }
+
+  // @override
+  // Future<List<ModelCredit>> getAllCredits({
+  //   String? cluster,
+  //   String? email,
+  // }) async {
+  //   return await remoteDatasource.getAllCredits(cluster: cluster, email: email);
+  // }
+}
+

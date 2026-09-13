@@ -29,6 +29,10 @@ class AuthRepository {
     required String password,
     required RegistrationData data,
   }) async {
+    final current=_auth.currentUser;
+    if(current != null){
+      await completeProfile(uid: current.uid, data: data);
+    }
     User? createdUser;
 
     try {
@@ -50,6 +54,8 @@ class AuthRepository {
         'role': data.role ?? TypeRole.utilisateur.name,
         'dateInscription': DateTime.now().toIso8601String(),
       });
+
+      
     } on FirebaseAuthException catch (e) {
       throw _handleAuthError(e);
     } on FirebaseException catch (e) {
@@ -65,6 +71,31 @@ class AuthRepository {
           await createdUser.delete();
         } catch (_) {}
       }
+      rethrow;
+    }
+  }
+
+  Future<void> completeProfile({
+    required String uid,
+    required RegistrationData data,
+  }) async {
+    try {
+      await _firestore.collection('users').doc(uid).set(
+        {
+          'uid': uid,
+          'prenom': data.prenom,
+          'nom': data.nom,
+          'email': data.email,
+          'cluster': data.cluster,
+          'profil': data.profil,
+          'role': data.role ?? TypeRole.utilisateur.name,
+          'dateInscription': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      ); // merge: true pour ne pas écraser d’autres champs si besoin
+    } on FirebaseException catch (e) {
+      throw 'Erreur lors de la mise à jour du profil : ${e.message}';
+    } catch (e) {
       rethrow;
     }
   }

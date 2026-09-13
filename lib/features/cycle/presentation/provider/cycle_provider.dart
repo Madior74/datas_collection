@@ -24,6 +24,7 @@ class CycleProvider extends ChangeNotifier {
     required int numeroCycle,
     required int part,
     required String createurNom,
+    required String createurEmail,
     required String creatorId,
   }) async {
     _setLoading(true);
@@ -38,6 +39,7 @@ class CycleProvider extends ChangeNotifier {
         part: part,
         dateCreation: DateTime.now(),
         createurNom: createurNom,
+        createurEmail: createurEmail,
         creatorId: creatorId,
       );
       await repository.createCycle(groupeId, cycle);

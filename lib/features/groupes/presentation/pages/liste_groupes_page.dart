@@ -1,3 +1,4 @@
+import 'package:datas_collection/core/Widgets/app_empty_states.dart';
 import 'package:datas_collection/core/Widgets/bottom_navigation.dart';
 import 'package:datas_collection/core/Widgets/groupe_card.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
@@ -106,7 +107,7 @@ class _ListeGroupesPageState extends State<ListeGroupesPage> {
     ReunionProvider reunionProvider,
   ) {
     if (groupeProvider.groupes.isEmpty) {
-      return const Center(child: Text('Aucun groupe trouvé.'));
+      return AppEmptyStates.groups();
     }
 
     return ListView.builder(

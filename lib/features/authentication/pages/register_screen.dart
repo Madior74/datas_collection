@@ -1,6 +1,7 @@
 import 'package:datas_collection/features/authentication/provider/register_provider.dart';
 import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
+import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../widgets/personal_info_step.dart';
@@ -9,7 +10,12 @@ import '../widgets/profile_step.dart';
 import '../widgets/summary_step.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  final String? initialPrenom;
+  final String? initialNom;
+  final String? initialEmail;
+  final int startAtStep;
+  final String? existingUid;
+  const RegisterScreen({super.key, this.initialPrenom, this.initialNom, this.initialEmail,  this.startAtStep=0,this.existingUid});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -23,7 +29,7 @@ class _RegisterScreenState extends State<RegisterScreen>
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
+    _pageController = PageController(initialPage: widget.startAtStep);
     _progressController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 500),
@@ -52,12 +58,15 @@ class _RegisterScreenState extends State<RegisterScreen>
     if (!mounted) return;
 
     if (success) {
+      await context.read<UserProvider>().loadUserData(); // ← AJOUT
+      if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const DashboardScreen()),
         (route) => false,
       );
       return;
     }
+
 
     if (provider.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -72,21 +81,22 @@ class _RegisterScreenState extends State<RegisterScreen>
     }
   }
 
-  void _showSuccessDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const _SuccessDialog(),
-    );
-  }
+
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => RegisterProvider(),
+      create: (_) => RegisterProvider(
+        initialPrenom: widget.initialPrenom,
+        initialNom: widget.initialNom,
+        initialEmail: widget.initialEmail,
+        startAtStep: widget.startAtStep,
+        existingUid: widget.existingUid,
+        
+      ),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Inscription'),
+          title:  Text(widget.startAtStep==0?'Inscription':'Finalisation du profil'),
           backgroundColor: primaryColor,
           foregroundColor: Colors.white,
         ),

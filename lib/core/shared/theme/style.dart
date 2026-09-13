@@ -8,7 +8,8 @@ final titleStyle = const TextStyle(
   fontWeight: FontWeight.bold,
 );
 
-final accronyme = TextStyle(color: Colors.white, fontSize: 18);
+final accronyme =const  TextStyle(color: Colors.white, fontSize: 18);
+final accronymeDetail = const TextStyle(color: Colors.white, fontSize: 80,fontWeight: FontWeight.bold);
 
 //my fontSize
 double myFontSize(BuildContext context, double baseSize) {

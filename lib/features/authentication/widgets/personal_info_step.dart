@@ -59,6 +59,7 @@ class _PersonalInfoStepState extends State<PersonalInfoStep> {
     _lastNameCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
+    _confirmPasswordCtrl.dispose();
     super.dispose();
   }
 

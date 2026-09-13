@@ -32,6 +32,7 @@ class AjoutCreditPage extends StatefulWidget {
 class _AjoutCreditPageState extends State<AjoutCreditPage> {
   final _formKey = GlobalKey<FormState>();
   final Map<String, TextEditingController> _montantControllers = {};
+  final Map<String, TextEditingController> _beneficeControllers = {};
   final Map<String, TextEditingController> _motifControllers = {};
   bool _isSubmitting = false;
 
@@ -41,6 +42,7 @@ class _AjoutCreditPageState extends State<AjoutCreditPage> {
     for (final membre in widget.membresPresents) {
       _montantControllers[membre.membreId] = TextEditingController();
       _motifControllers[membre.membreId] = TextEditingController();
+      _beneficeControllers[membre.membreId] = TextEditingController();
     }
   }
 
@@ -52,6 +54,9 @@ class _AjoutCreditPageState extends State<AjoutCreditPage> {
     for (final controller in _motifControllers.values) {
       controller.dispose();
     }
+    for (final controller in _beneficeControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -61,7 +66,8 @@ class _AjoutCreditPageState extends State<AjoutCreditPage> {
     final creditProvider = context.read<CreditProvider>();
     final epargneProvider = context.read<EpargneProvider>();
 
-    final entries = <({String membreId, double montant, String motif})>[];
+    final entries =
+        <({String membreId, double montant, int benefice, String motif})>[];
 
     for (final membre in widget.membresPresents) {
       final totalEpargne = epargneProvider.getEpargneTotalByMembre(
@@ -76,7 +82,11 @@ class _AjoutCreditPageState extends State<AjoutCreditPage> {
         _montantControllers[membre.membreId]!.text.trim(),
       );
 
-      if (montant != null && montant > 0) {
+      final benefice = int.tryParse(
+        _beneficeControllers[membre.membreId]!.text.trim(),
+      );
+
+      if (montant != null && montant > 0 && benefice!=null && benefice >0) {
         if (montant >= limitEpargne) {}
 
         if (totalCredit >= limitEpargne) {
@@ -104,6 +114,7 @@ class _AjoutCreditPageState extends State<AjoutCreditPage> {
         }
 
         entries.add((
+          benefice: benefice,
           membreId: membre.membreId,
           montant: montant,
           motif: _motifControllers[membre.membreId]!.text.trim(),
@@ -131,6 +142,7 @@ class _AjoutCreditPageState extends State<AjoutCreditPage> {
         cycleId: widget.cycleId,
         groupeId: widget.groupeId,
         membreId: entry.membreId,
+        benefice: entry.benefice,
         montant: entry.montant,
         motif: entry.motif,
         reunionId: widget.reunionId,
@@ -237,6 +249,26 @@ class _AjoutCreditPageState extends State<AjoutCreditPage> {
                             labelText: 'Montant (FCFA)',
                             icon: Icons.attach_money,
                             keyboardType: TextInputType.number,
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) {
+                                return null;
+                              }
+                              final montant = double.tryParse(value.trim());
+                              if (montant == null || montant <= 0) {
+                                return 'Montant invalide';
+                              }
+                              return null;
+                            },
+                          ),
+
+                          SizedBox(height: 8,),
+                          MyTextfield(
+                            controller: _montantControllers[membre.membreId],
+                            labelText: 'Bénéfice (FCFA)',
+                            icon: Icons.trending_up,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: false,
+                            ),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
                                 return null;

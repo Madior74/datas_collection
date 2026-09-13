@@ -170,8 +170,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       _userProviderForLoad = userProvider;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          fetchGlobalStats(_userProviderForLoad!);
-          _loadDashboardStats(_userProviderForLoad!);
+          _refreshDashboard(_userProviderForLoad!);
         }
       });
     }
@@ -197,25 +196,32 @@ class _DashboardScreenState extends State<DashboardScreen>
     } else if (userProvider.isUtilisateur) {
       email = userProvider.userEmail;
     }
-    await Future.wait([
-      context.read<FondSocialProvider>().loadAllFonds(
-        cluster: cluster,
-        email: email,
-      ),
-      context.read<CreditProvider>().loadAllCredits(),
-      context.read<EpargneProvider>().loadAllEpargnes(),
-    ]);
+
+    try {
+      await Future.wait([
+        context.read<FondSocialProvider>().loadAllFonds(
+          cluster: cluster,
+          email: email,
+        ),
+        context.read<CreditProvider>().loadAllCredits(),
+        context.read<EpargneProvider>().loadAllEpargnes(),
+      ]);
+    } catch (e) {
+      debugPrint('Erreur lors du chargement des stats dashboard: $e');
+    }
   }
 
   Future<void> _refreshDashboard(UserProvider userProvider) async {
     if (_isRefreshing) return;
 
+    if (!mounted) return;
     setState(() => _isRefreshing = true);
+
     try {
-      await Future.wait([
-        fetchGlobalStats(userProvider),
-        _loadDashboardStats(userProvider),
-      ]);
+      await fetchGlobalStats(userProvider);
+      await _loadDashboardStats(userProvider);
+    } catch (e) {
+      debugPrint('Erreur lors du refresh dashboard: $e');
     } finally {
       if (mounted) {
         setState(() => _isRefreshing = false);
@@ -234,7 +240,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         IconButton(
           onPressed: _isRefreshing
               ? null
-              : () => _refreshDashboard(userProvider),
+              : () async => _refreshDashboard(userProvider),
           tooltip: 'Actualiser',
           icon: _isRefreshing
               ? const SizedBox(
@@ -372,7 +378,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     final userRole = userProvider.userRole;
     // Taux d'utilisation des fonds : (crédits accordés / fonds disponibles) * 100
     final montantCreditsAccordes = creditProvider.totalCreditsAccordes;
-    tauxUtilisationFonds = 0;
+tauxUtilisationFonds = 0;                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
     if (totalEpargnes > 0) {
       tauxUtilisationFonds = (montantCreditsAccordes / totalEpargnes) * 100;
     }
@@ -412,7 +418,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 );
               },
             ),
-            if (userProvider.userRole != 'utilisateur')
+            if (userProvider.userRole == 'admin')
               _buildStatCard(
                 'Utilisateurs',
                 totalUtilisateurs.toString(),
@@ -694,13 +700,5 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  void _showSnackBar(String message, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: color,
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
+
 }

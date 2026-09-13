@@ -1,6 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:datas_collection/core/di/app_providers.dart';
+import 'package:datas_collection/core/services/google_auth_service.dart';
 import 'package:datas_collection/core/shared/theme/app_theme.dart';
 import 'package:datas_collection/features/authentication/pages/login_screen.dart';
+import 'package:datas_collection/features/authentication/pages/register_screen.dart';
 import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
 import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:datas_collection/firebase_options.dart';
@@ -13,6 +16,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final firebaseReady = await _initializeFirebase();
+  await GoogleAuthService.initialize();
 
   runApp(
     MultiProvider(
@@ -52,6 +56,8 @@ class _MyAppState extends State<MyApp> {
     if (widget.firebaseReady) {
       _authStateChanges = FirebaseAuth.instance.authStateChanges();
     }
+
+
   }
 
   @override
@@ -87,9 +93,7 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: CircularProgressIndicator()),
-    );
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }
 
@@ -102,16 +106,76 @@ class _AuthenticatedShell extends StatefulWidget {
 }
 
 class _AuthenticatedShellState extends State<_AuthenticatedShell> {
+  bool _checking=true;
+  bool _needsRegistration=false;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<UserProvider>().loadUserData();
+        checkUserProfile();
       }
     });
   }
 
+  Future<void> checkUserProfile()async{
+    final user=FirebaseAuth.instance.currentUser;
+    if(user == null){
+      setState(() {
+        _checking=false;
+      });
+
+      return;
+    }
+
+    final doc=await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+    if(!doc.exists){
+     setState(() {
+        _needsRegistration = true;
+        _checking = false;
+     });
+     return;
+     
+    }
+
+    final data=doc.data()!;
+    final hasCluster=data['cluster']!=null && data['cluster'].toString().isNotEmpty;
+    final hasProfil=data['profil']!=null && data['profil'].toString().isNotEmpty;
+
+    setState(() {
+      _needsRegistration =!hasCluster || !hasProfil;
+      _checking=false;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => const DashboardScreen();
+  Widget build(BuildContext context) {
+    if(_checking){
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if(_needsRegistration){
+      final user =FirebaseAuth.instance.currentUser;
+      String prenom='';
+      String nom='';
+      String email=user?.email?? '';
+
+      if(user?.displayName != null && user!.displayName!.isNotEmpty){
+        final parts = user.displayName!.split(' ');
+        prenom = parts.first;
+        nom = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+
+      }
+      return RegisterScreen(
+        initialEmail: email,
+        initialNom: nom,
+        initialPrenom: prenom,
+        startAtStep: 1,
+        existingUid: user?.uid,
+      );
+    }
+
+    return const DashboardScreen();
+  }
 }

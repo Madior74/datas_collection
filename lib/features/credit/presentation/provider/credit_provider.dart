@@ -1,4 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/activity/data/models/activity_model.dart';
+import 'package:datas_collection/features/activity/data/models/activity_type.dart';
+import 'package:datas_collection/features/activity/data/repo/activity_repository_interface.dart';
 import 'package:datas_collection/features/credit/data/models/model_credit.dart';
 import 'package:datas_collection/features/credit/data/models/statut_credit.dart';
 import 'package:datas_collection/features/credit/data/repositories/credit_repo_impl.dart';
@@ -17,8 +20,9 @@ class CreditProvider extends ChangeNotifier {
   String? _errorMessage;
   final Map<String, double> _totauxParMembre = {};
   final Map<String, double> _creditMembreParReunion = {};
+    final ActivityRepositoryInterface? activityRepository;
 
-  CreditProvider({required this.repoImpl, required this.userProvider});
+  CreditProvider({required this.repoImpl, required this.userProvider, this.activityRepository,});
 
   List<ModelCredit> get credits => _credits;
   List<ModelCredit> get allCredits => _allCredits;
@@ -42,6 +46,7 @@ class CreditProvider extends ChangeNotifier {
     required String reunionId,
     required String membreId,
     required double montant,
+    required int benefice,
     required String motif,
     required StatutCredit statutCredit,
     required double montantRestant,
@@ -55,6 +60,7 @@ class CreditProvider extends ChangeNotifier {
         reunionId: reunionId,
         membreId: membreId,
         montant: montant,
+        benefice: benefice,
         montantRestant: montantRestant,
         motif: motif,
         statut: statutCredit,
@@ -64,6 +70,19 @@ class CreditProvider extends ChangeNotifier {
       );
       await repoImpl.createCredit(groupeId, cycleId, reunionId, credit);
       _credits.add(credit);
+      //logger l'activité
+      if(activityRepository!= null){
+        await activityRepository!.logActivity(ActivityModel(id: '', 
+        userId: userProvider.userData?['id']?? '',
+         userEmail: userProvider.userEmail, type: ActivityType.create, entity: 'credit', metadata: {
+          'montant':credit.montant,
+          'benefice':credit.benefice,
+          'status':credit.statut
+
+          
+        },timestamp: DateTime.now()));
+      }
+
       notifyListeners();
       return true;
     } catch (e) {

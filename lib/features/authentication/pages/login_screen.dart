@@ -1,8 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/features/authentication/model/role.dart';
 import 'package:datas_collection/features/authentication/pages/forgot_pw_page.dart';
-import 'package:datas_collection/features/authentication/pages/google_onboarding_screen.dart';
 import 'package:datas_collection/features/dashboard/dashboard_screen.dart';
-import 'package:datas_collection/features/authentication/pages/signup_screen.dart';
+import 'package:datas_collection/features/authentication/pages/register_screen.dart';
 import 'package:datas_collection/features/user/provider/user_provider.dart';
 import 'package:datas_collection/core/Widgets/my_text_field.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
@@ -304,11 +304,19 @@ class LoginState extends State<LoginScreen> {
         if (!doc.exists ||
             doc.data()?['cluster'] == null ||
             doc.data()?['profil'] == null) {
+          final data = doc.data();
           if (mounted) {
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(
-                builder: (context) => const GoogleOnboardingScreen(),
+                builder: (context) => RegisterScreen(
+                  initialPrenom: data?['prenom'] ?? '',
+                  initialNom: data?['nom'] ?? '',
+                  initialEmail:
+                      data?['email'] ?? _emailEditController.text.trim(),
+                  startAtStep: 1, // saute directement au cluster
+                  existingUid: uid,
+                ),
               ),
             );
           }
@@ -382,65 +390,130 @@ class LoginState extends State<LoginScreen> {
 
   //Sign in with google
   Future<void> signInWithGoogle() async {
-    // 1. Ensure initialization
-    await GoogleSignIn.instance.initialize(
-      serverClientId:
-          '146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com',
-    );
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+    });
 
-    // 2. Authentication (Identity)
-    // Triggers the account picker / Credential Manager sheet
-    final googleUser = await GoogleSignIn.instance.authenticate();
+    try {
+      // 1. Initialisation
+      await GoogleSignIn.instance.initialize(
+        serverClientId:
+            '146270386030-35cvrs2gqiuanin40mlig7ua42d0meop.apps.googleusercontent.com',
+      );
 
-    // 3. Authorization (Permissions)
-    // Request scopes to retrieve the Access Token
-    final List<String> scopes = ['email', 'profile'];
-    final clientAuth = await googleUser.authorizationClient.authorizeScopes(
-      scopes,
-    );
+      // 2. Authentification Google (identité)
+      final googleUser = await GoogleSignIn.instance.authenticate();
 
-    // 4. Create Firebase Credential
-    final credential = auth.GoogleAuthProvider.credential(
-      idToken: googleUser.authentication.idToken,
-      accessToken: clientAuth.accessToken,
-    );
+      // 3. Autorisation (scopes)
+      final List<String> scopes = ['email', 'profile'];
+      final clientAuth = await googleUser.authorizationClient.authorizeScopes(
+        scopes,
+      );
 
-    // 5. Sign in to Firebase
-    final userCredential = await auth.FirebaseAuth.instance
-        .signInWithCredential(credential);
-    final newUser = userCredential.user;
-    if (newUser != null) {
-      final doc = await FirebaseFirestore.instance
+      // 4. Création de la credential Firebase
+      final credential = auth.GoogleAuthProvider.credential(
+        idToken: googleUser.authentication.idToken,
+        accessToken: clientAuth.accessToken,
+      );
+
+      // 5. Connexion à Firebase Auth
+      final userCredential = await auth.FirebaseAuth.instance
+          .signInWithCredential(credential);
+      final newUser = userCredential.user;
+
+      if (newUser == null) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+        return;
+      }
+
+      // Récupération / création du document utilisateur
+      final docRef = FirebaseFirestore.instance
           .collection('users')
-          .doc(newUser.uid)
-          .get();
+          .doc(newUser.uid);
+      final doc = await docRef.get();
 
-      if (!doc.exists ||
+      // Extraction des données Google
+      String prenomGoogle = '';
+      String nomGoogle = '';
+      if (newUser.displayName != null && newUser.displayName!.isNotEmpty) {
+        final List<String> nameParts = newUser.displayName!.split(' ');
+        prenomGoogle = nameParts.first;
+        nomGoogle = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
+      }
+      final emailGoogle = newUser.email ?? googleUser.email ?? '';
+
+      // Décision : doit-il s’inscrire / compléter son profil ?
+      final needsRegistration =
+          !doc.exists ||
           doc.data()?['cluster'] == null ||
-          doc.data()?['profil'] == null) {
+          doc.data()?['profil'] == null;
+
+   
+
+      if (needsRegistration) {
+        // Si le document n’existe pas, on le crée avec les champs de base
+        if (!doc.exists) {
+          await docRef.set({
+            'uid': newUser.uid,
+            'prenom': prenomGoogle,
+            'nom': nomGoogle,
+            'email': emailGoogle,
+            'cluster': null,
+            'profil': null,
+            'role': TypeRole.utilisateur.name,
+            'dateInscription': DateTime.now().toIso8601String(),
+          });
+        }
+
         if (mounted) {
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (context) => const GoogleOnboardingScreen(),
+              builder: (context) => RegisterScreen(
+                initialPrenom: prenomGoogle,
+                initialNom: nomGoogle,
+                initialEmail: emailGoogle,
+                startAtStep: 1,
+                existingUid: newUser.uid,
+              ),
             ),
           );
         }
       } else {
+        // Utilisateur déjà complètement inscrit → Dashboard
         if (mounted) {
           await context.read<UserProvider>().loadUserData();
           Navigator.pushAndRemoveUntil(
             context,
-            MaterialPageRoute(builder: (context) => DashboardScreen()),
+            MaterialPageRoute(builder: (context) => const DashboardScreen()),
             (route) => false,
           );
         }
       }
-    } else {
+    } catch (e) {
+      print('Erreur de connexion Google: $e');
+
       if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Échec de la connexion Google')),
+          const SnackBar(
+            backgroundColor: Colors.red,
+            content: Text('Échec de la connexion avec Google'),
+          ),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
       }
     }
   }

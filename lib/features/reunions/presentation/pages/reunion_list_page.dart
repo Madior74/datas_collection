@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:datas_collection/core/Widgets/app_empty_states.dart';
 import 'package:datas_collection/core/Widgets/bottom_navigation.dart';
 import 'package:datas_collection/core/Widgets/build_info_item.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
@@ -85,100 +86,103 @@ class _ReunionListPageState extends State<ReunionListPage> {
         ),
 
         actions: [
-          if (userProvider.userRole != 'utilisateur')
-            TextButton.icon(
-              icon: const Icon(Icons.download, color: Colors.white),
-              label: const Text(
-                'Exporter vers Excel',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontStyle: FontStyle.italic,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              onPressed: () {
-                final allReunions = reunionProvider.reunions;
-
-                final availableClusters =
-                    allReunions
-                        .map((r) => r.userCluster)
-                        .where((c) => c.isNotEmpty)
-                        .toSet()
-                        .toList()
-                      ..sort();
-                final availableUsers =
-                    allReunions
-                        .map((r) => r.userEmail)
-                        .where((e) => e.isNotEmpty)
-                        .toSet()
-                        .toList()
-                      ..sort();
-                final availableGroups =
-                    allReunions
-                        .map((r) => r.groupeId)
-                        .where((g) => g.isNotEmpty)
-                        .toSet()
-                        .toList()
-                      ..sort();
-                print("Exportation allRéunions:$allReunions");
-                print("Exportation availableGroups:$availableGroups");
-                showDialog<ReunionExportSelection>(
-                  context: context,
-                  builder: (ctx) => ReunionExportDialog(
-                    allReunions: allReunions,
-                    availableClusters: availableClusters,
-                    availableUsers: availableUsers,
-                    availableGroups: availableGroups,
+          if (userProvider.userRole != 'utilisateur' &&  reunionProvider.reunions.length !=0)
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: TextButton.icon(
+                style: ButtonStyle(backgroundColor: MaterialStateProperty.all<Color?>(Colors.green)),
+                icon: const Icon(Icons.download, color: Colors.white),
+                label: const Text(
+                  'Exporter vers Excel',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.bold,
                   ),
-                ).then((selection) async {
-                  if (selection == null || selection.reunions.isEmpty) {
-                    return;
-                  }
-                  if (!context.mounted) return;
-
-                  try {
-                    final exportService = ExportService();
-                    final bytes = exportService.exportToExcel(
-                      reunions: selection.reunions,
-                      presenceCounts: {
-                        for (final r in selection.reunions)
-                          r.id: presencesProvider.getPresenceCount(r.id),
-                      },
-                      epargneTotals: {
-                        for (final r in selection.reunions)
-                          r.id: epargnesProvider.getTotalEpargneForReunion(
-                            r.id,
-                          ),
-                      },
-                      creditTotals: {
-                        for (final r in selection.reunions)
-                          r.id: creditsProvider.getTotalCreditForReunion(r.id),
-                      },
-                      includePresence: selection.includePresence,
-                    );
-                    final fileName =
-                        'exportation_des_reunions_${DateTime.now().millisecondsSinceEpoch}.xlsx';
-                    final dir = await getApplicationDocumentsDirectory();
-                    final file = File('${dir.path}/$fileName');
-                    await file.writeAsBytes(bytes);
-                    final result = await OpenFilex.open(file.path);
+                ),
+                onPressed: () {
+                  final allReunions = reunionProvider.reunions;
+              
+                  final availableClusters =
+                      allReunions
+                          .map((r) => r.userCluster)
+                          .where((c) => c.isNotEmpty)
+                          .toSet()
+                          .toList()
+                        ..sort();
+                  final availableUsers =
+                      allReunions
+                          .map((r) => r.userEmail)
+                          .where((e) => e.isNotEmpty)
+                          .toSet()
+                          .toList()
+                        ..sort();
+                  final availableGroups =
+                      allReunions
+                          .map((r) => r.groupeId)
+                          .where((g) => g.isNotEmpty)
+                          .toSet()
+                          .toList()
+                        ..sort();
+                     
+                  showDialog<ReunionExportSelection>(
+                    context: context,
+                    builder: (ctx) => ReunionExportDialog(
+                      allReunions: allReunions,
+                      availableClusters: availableClusters,
+                      availableUsers: availableUsers,
+                      availableGroups: availableGroups,
+                    ),
+                  ).then((selection) async {
+                    if (selection == null || selection.reunions.isEmpty) {
+                      return;
+                    }
                     if (!context.mounted) return;
-                    if (result.type != ResultType.done) {
+              
+                    try {
+                      final exportService = ExportService();
+                      final bytes = exportService.exportToExcel(
+                        reunions: selection.reunions,
+                        presenceCounts: {
+                          for (final r in selection.reunions)
+                            r.id: presencesProvider.getPresenceCount(r.id),
+                        },
+                        epargneTotals: {
+                          for (final r in selection.reunions)
+                            r.id: epargnesProvider.getTotalEpargneForReunion(
+                              r.id,
+                            ),
+                        },
+                        creditTotals: {
+                          for (final r in selection.reunions)
+                            r.id: creditsProvider.getTotalCreditForReunion(r.id),
+                        },
+                        includePresence: selection.includePresence,
+                      );
+                      final fileName =
+                          'exportation_des_reunions_${DateTime.now().millisecondsSinceEpoch}.xlsx';
+                      final dir = await getApplicationDocumentsDirectory();
+                      final file = File('${dir.path}/$fileName');
+                      await file.writeAsBytes(bytes);
+                      final result = await OpenFilex.open(file.path);
+                      if (!context.mounted) return;
+                      if (result.type != ResultType.done) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Fichier enregistré : ${file.path}'),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      print("Erreur lors de l'exportation:$e");
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Fichier enregistré : ${file.path}'),
-                        ),
+                        SnackBar(content: Text('Erreur export : $e')),
                       );
                     }
-                  } catch (e) {
-                    print("Erreur lors de l'exportation:$e");
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Erreur export : $e')),
-                    );
-                  }
-                });
-              },
+                  });
+                },
+              ),
             ),
         ],
       ),
@@ -264,7 +268,7 @@ class _ReunionListPageState extends State<ReunionListPage> {
       );
     }
     if (reunionProvider.reunions.isEmpty) {
-      return const Center(child: Text('Aucune réunion trouvée .'));
+      return AppEmptyStates.meetings();
     }
 
     return ListView.builder(

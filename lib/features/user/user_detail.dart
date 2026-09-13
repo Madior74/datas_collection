@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:datas_collection/core/Widgets/section_card.dart';
 import 'package:datas_collection/features/groupes/presentation/pages/groupe_by_user.dart';
 import 'package:datas_collection/features/user/update_user.dart';
 import 'package:datas_collection/core/shared/theme/colors.dart';
@@ -119,6 +120,13 @@ class _UserDetailState extends State<UserDetail> {
           var userData = snapshot.data!.data() as Map<String, dynamic>;
 
           final role = userData['role'] ?? 'utilisateur';
+          String prenom = userData['prenom'] ?? 'Inconnu';
+          String nom = userData['nom'] ?? 'Inconnu';
+          String email = userData['email'] ?? 'Inconnu';
+          String profil = userData['profil'] ?? 'Inconnu';
+          final date = DateFormat(
+            'dd/MM/yyyy',
+          ).format(DateTime.parse(userData['dateInscription']));
 
           return Padding(
             padding: const EdgeInsets.all(16.0),
@@ -126,225 +134,161 @@ class _UserDetailState extends State<UserDetail> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.all(5.0),
-                    child: Text("Informations", style: titleStyle),
-                  ),
-                  Material(
-                    color: Colors.white,
-                    elevation: 3,
-                    borderRadius: BorderRadius.circular(15),
-                    child: Container(
-                      padding: EdgeInsets.all(15),
-
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("Nom:", style: intituleStyle),
-                              Text(userData['nom'], style: valueStyle),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Divider(),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("Prénom:", style: intituleStyle),
-                              Text(userData['prenom'], style: valueStyle),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Divider(),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("Email:", style: intituleStyle),
-                              Text(
-                                userData['email'].toString(),
-                                style: valueStyle,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Divider(),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("Role:", style: intituleStyle),
-                              Row(
-                                children: [
-                                  Text(
-                                    _getRoleDisplayName(
-                                      userData['role'] ?? 'utilisateur',
-                                    ),
-                                    style: valueStyle,
-                                  ),
-                                  if (userRole == 'admin')
-                                    IconButton(
-                                      icon: Icon(
-                                        Icons.edit,
-                                        color: primaryColor,
-                                        size: 20,
-                                      ),
-                                      onPressed: () {
-                                        _showRoleUpdateDialog(
-                                          context,
-                                          role,
-                                          widget.userId,
-                                        );
-                                      },
-                                      tooltip: 'Modifier le rôle',
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Divider(),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("Cluster:", style: intituleStyle),
-                              Text(userData['cluster'], style: valueStyle),
-                            ],
-                          ),
-
-                          const SizedBox(height: 16),
-                          Divider(),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("Adresse:", style: intituleStyle),
-                              Text(
-                                userData['adresse'] ?? 'inconnue',
-                                style: valueStyle,
-                              ),
-                            ],
-                          ),
-                        ],
+                  //photp
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 70,
+                        child: prenom.isNotEmpty && nom.isNotEmpty
+                            ? Text("${prenom[0]}${nom[0]}", style: accronyme)
+                            : const Text("Prenom et Nom inconnue"),
                       ),
-                    ),
+                    ],
                   ),
 
                   SizedBox(height: 15),
-                  Padding(
-                    padding: const EdgeInsets.all(5.0),
-                    child: Text("Groupes", style: titleStyle),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(prenom, style: titleStyle),
+                      SizedBox(width: 5),
+                      Text(nom, style: titleStyle),
+                    ],
+                  ),
+                  // Profil
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.work, color: Colors.grey.shade400),
+                      SizedBox(width: 5),
+                      Text(profil, style: intituleStyle),
+                    ],
                   ),
 
-                  Card(
-                    color: Colors.white,
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side: BorderSide(color: Colors.grey.shade200, width: 1),
-                    ),
-                    child: ListTile(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) =>
-                                GroupeByUser(email: userData['email']),
+                  SizedBox(height: 15),
+
+                  SectionCard(
+                    icon: Icons.info,
+                    title: "Informations Générales",
+                    color: primaryColor,
+                    children: [
+                      _buildInfoRow(
+                        icon: Icons.email,
+                        label: "Email",
+                        value: email,
+                        color: primaryColor,
+                      ),
+                      _buildInfoRow(
+                        icon: Icons.calendar_month,
+                        label: "Date d'inscription",
+                        value: date,
+                        color: warningColor,
+                      ),
+                      if(userRole=='admin')
+                      InkWell(
+                        
+                        onTap: () {
+                          _showRoleUpdateDialog(context, role, widget.userId);
+                        },
+                        child: _buildInfoRow(
+                          icon: Icons.admin_panel_settings,
+                          label: "Role",
+                          value: _getRoleDisplayName(
+                            userData['role'] ?? 'utilisateur',
                           ),
-                        );
-                      },
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: primaryColor.withOpacity(0.1),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(Icons.group, color: primaryColor, size: 22),
-                      ),
-                      title: Text(
-                        "Groupes créés",
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade800,
+                          color: Colors.blue,
                         ),
                       ),
-                      subtitle: Text(
-                        userGroupeCount == 0
-                            ? "Aucune groupe crée"
-                            : "$userGroupeCount groupe${userGroupeCount > 1 ? 's' : ''} créé${userGroupeCount > 1 ? 's' : ''}",
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade600,
-                        ),
+                      _buildInfoRow(
+                        icon: Icons.location_on,
+                        label: "Cluster",
+                        value: userData['cluster'] ?? 'inconnu',
+                        color: Colors.green,
                       ),
-                      trailing: userGroupeCount != 0
-                          ? IconButton(
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        GroupeByUser(email: userData['email']),
-                                  ),
-                                );
-                              },
-                              icon: Icon(
-                                Icons.chevron_right,
-                                color: Colors.grey.shade400,
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+
+                  SectionCard(
+                    icon: Icons.group,
+                    title: "Groupes",
+                    color: errorColor,
+                    children: [
+                  
+                      Container(
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(8),
+                          color: primaryColor.withOpacity(0.15),
+                        ),
+                       
+                        
+                        child: ListTile(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    GroupeByUser(email: userData['email']),
                               ),
-                            )
-                          : null,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
+                            );
+                          },
+                          leading: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: primaryColor.withOpacity(0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.group,
+                              color: primaryColor,
+                              size: 22,
+                            ),
+                          ),
+                          title: Text(
+                            "Groupes créés",
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade800,
+                            ),
+                          ),
+                          subtitle: Text(
+                            userGroupeCount == 0
+                                ? "Aucune groupe crée"
+                                : "$userGroupeCount groupe${userGroupeCount > 1 ? 's' : ''} créé${userGroupeCount > 1 ? 's' : ''}",
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                          trailing: userGroupeCount != 0
+                              ? IconButton(
+                                  onPressed: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => GroupeByUser(
+                                          email: userData['email'],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: Icon(
+                                    Icons.chevron_right,
+                                    color: Colors.grey.shade400,
+                                  ),
+                                )
+                              : null,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
 
                   //Compte
-                  SizedBox(height: 15),
-                  Padding(
-                    padding: const EdgeInsets.all(5.0),
-                    child: Text("Activités", style: titleStyle),
-                  ),
-                  Card(
-                    color: Colors.white,
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side: BorderSide(color: Colors.grey.shade200, width: 1),
-                    ),
-                    child: ListTile(
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: primaryColor.withOpacity(0.1),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.person_add_alt,
-                          color: primaryColor,
-                          size: 22,
-                        ),
-                      ),
 
-                      title: Text(
-                        "Création compte",
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade800,
-                        ),
-                      ),
-
-                      subtitle: Text(
-                        DateFormat(
-                          'dd/MM/yyyy',
-                        ).format(DateTime.parse(userData['dateInscription'])),
-                      ),
-
-                      //Modifier
-                    ),
-                  ),
                   // SizedBox(height: 15),
                   // Center(
                   //   child: ElevatedButton(
@@ -519,5 +463,45 @@ class _UserDetailState extends State<UserDetail> {
       }
       print('Erreur lors de la modification du rôle: $e');
     }
+  }
+
+  Widget _buildInfoRow({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.all(8.0),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: primaryColor.withOpacity(0.15),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: CircleAvatar(
+                backgroundColor: Colors.white,
+                child: Icon(icon, color: color),
+              ),
+            ),
+
+            const SizedBox(width: 15),
+
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: intituleStyle),
+                const SizedBox(height: 2),
+                Text(value, style: valueStyle),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -8,6 +8,7 @@ class Cycle {
   final int part;
   final DateTime dateCreation;
   final String createurNom;
+  final String createurEmail;
   final String creatorId;
 
   Cycle({
@@ -15,6 +16,7 @@ class Cycle {
     required this.part,
     required this.dateCreation,
     required this.createurNom,
+    required this.createurEmail,
     required this.creatorId,
     required this.id,
     required this.groupeId,
@@ -31,6 +33,7 @@ class Cycle {
       'part': part,
       'dateCreation': dateCreation.toIso8601String(),
       'createurNom': createurNom,
+      'createurEmail': createurEmail,
       'creatorId': creatorId,
     };
   }
@@ -44,6 +47,7 @@ class Cycle {
       part: map['part'] ?? 0,
       dateCreation: _parseDate(map['dateCreation']),
       createurNom: _string(map['createurNom']),
+      createurEmail: _string(map['createurEmail']),
       numeroCycle: map['numeroCycle'],
       creatorId: _string(map['creatorId']),
     );
